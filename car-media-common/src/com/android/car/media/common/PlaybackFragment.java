@@ -16,11 +16,13 @@
 
 package com.android.car.media.common;
 
+import android.car.Car;
+import android.content.Intent;
 import android.graphics.PorterDuff;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.support.annotation.NonNull;
 import android.support.annotation.Nullable;
+import android.support.v4.app.ActivityOptionsCompat;
 import android.support.v4.app.Fragment;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -41,7 +43,6 @@ public class PlaybackFragment extends Fragment {
     private ImageView mAlbumArt;
     private TextView mTitle;
     private TextView mSubtitle;
-    private TextView mDescription;
     private SeekBar mSeekbar;
 
     private PlaybackModel.PlaybackObserver mObserver = new PlaybackModel.PlaybackObserver() {
@@ -81,8 +82,16 @@ public class PlaybackFragment extends Fragment {
         mAlbumArt = view.findViewById(R.id.album_art);
         mTitle = view.findViewById(R.id.title);
         mSubtitle = view.findViewById(R.id.subtitle);
-        mDescription = view.findViewById(R.id.description);
         mSeekbar = view.findViewById(R.id.seek_bar);
+
+        mAlbumBackground.setOnClickListener(v -> {
+            Intent intent = new Intent(Car.CAR_INTENT_ACTION_MEDIA_TEMPLATE);
+            ActivityOptionsCompat options = ActivityOptionsCompat
+                    .makeSceneTransitionAnimation(getActivity(), mAlbumArt,
+                            getString(R.string.album_art));
+            startActivity(intent, options.toBundle());
+        });
+
         return view;
     }
 
@@ -99,9 +108,9 @@ public class PlaybackFragment extends Fragment {
     }
 
     private void updateState() {
-        int maxProgress = mModel.getMaxProgress();
+        long maxProgress = mModel.getMaxProgress();
         mSeekbar.setVisibility(maxProgress > 0 ? View.VISIBLE : View.INVISIBLE);
-        mSeekbar.setMax(maxProgress);
+        mSeekbar.setMax((int) maxProgress);
         if (mModel.isPlaying()) {
             mSeekbar.post(mSeekBarRunnable);
         } else {
@@ -111,16 +120,15 @@ public class PlaybackFragment extends Fragment {
 
     private void updateMetadata() {
         MediaItemMetadata metadata = mModel.getMetadata();
-        mTitle.setText(metadata != null ? metadata.mTitle : null);
-        mSubtitle.setText(metadata != null ? metadata.mSubtitle : null);
-        mDescription.setText(metadata != null ? metadata.mDescription : null);
-        Drawable art = metadata != null ? metadata.getAlbumArt() : null;
-        mAlbumArt.setImageDrawable(art);
-        mAlbumBackground.setImageDrawable(art);
+        mTitle.setText(metadata != null ? metadata.getTitle() : null);
+        mSubtitle.setText(metadata != null ? metadata.getSubtitle() : null);
+        MediaItemMetadata.updateImageView(getContext(), metadata, mAlbumArt, 0);
+        MediaItemMetadata.updateImageView(getContext(), metadata, mAlbumBackground, 0);
     }
 
     private void updateAccentColor() {
-        int color = mModel.getAccentColor();
+        int defaultColor = getResources().getColor(android.R.color.background_dark, null);
+        int color = mModel.getMediaSource().getAccentColor(defaultColor);
         mSeekbar.getProgressDrawable().setColorFilter(color, PorterDuff.Mode.SRC_IN);
     }
 
@@ -132,7 +140,7 @@ public class PlaybackFragment extends Fragment {
             if (!mModel.isPlaying()) {
                 return;
             }
-            mSeekbar.setProgress(mModel.getProgress());
+            mSeekbar.setProgress((int) mModel.getProgress());
             mSeekbar.postDelayed(this, SEEK_BAR_UPDATE_TIME_INTERVAL_MS);
         }
     };
