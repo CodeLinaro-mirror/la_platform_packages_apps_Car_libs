@@ -20,16 +20,17 @@ import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
-import android.content.res.TypedArray;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
+import android.media.Rating;
 import android.media.session.MediaController;
+import android.media.session.MediaController.TransportControls;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.media.session.PlaybackState.Actions;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
@@ -57,12 +58,17 @@ import java.util.stream.Collectors;
 public class PlaybackModel {
     private static final String TAG = "PlaybackModel";
 
+    private static final String ACTION_SET_RATING =
+            "com.android.car.media.common.ACTION_SET_RATING";
+    private static final String EXTRA_SET_HEART = "com.android.car.media.common.EXTRA_SET_HEART";
+
     private final MediaSessionManager mMediaSessionManager;
     @Nullable
     private MediaController mMediaController;
     private Context mContext;
     private List<PlaybackObserver> mObservers = new ArrayList<>();
     private final MediaSessionUpdater mMediaSessionUpdater = new MediaSessionUpdater();
+    private MediaSource mMediaSource;
 
     /**
      * Temporary work-around to bug b/76017849.
@@ -110,21 +116,21 @@ public class PlaybackModel {
     /**
      * An observer of this model
      */
-    public abstract static class PlaybackObserver {
+    public interface PlaybackObserver {
         /**
          * Called whenever the playback state of the current media item changes.
          */
-        protected void onPlaybackStateChanged() {}
+        void onPlaybackStateChanged();
 
         /**
          * Called when the top source media app changes.
          */
-        protected void onSourceChanged() {};
+        void onSourceChanged();
 
         /**
          * Called when the media item being played changes.
          */
-        protected void onMetadataChanged() {};
+        void onMetadataChanged();
     }
 
     private MediaController.Callback mCallback = new MediaController.Callback() {
@@ -177,7 +183,10 @@ public class PlaybackModel {
         }
         mMediaController = mediaController;
         if (mMediaController != null) {
+            mMediaSource = new MediaSource(mContext, mMediaController.getPackageName());
             mMediaController.registerCallback(mCallback);
+        } else {
+            mMediaSource = null;
         }
         notify(PlaybackObserver::onSourceChanged);
     }
@@ -212,15 +221,13 @@ public class PlaybackModel {
     }
 
     /**
-     * @return the package name of the currently selected media source. Changes on this value will
+     * @return a {@link MediaSource} providing access to metadata of the currently playing media
+     * source, or NULL if no media source has an active session. Changes on this value will
      * be notified through {@link PlaybackObserver#onSourceChanged()}
      */
     @Nullable
-    public String getPackageName() {
-        if (mMediaController == null) {
-            return null;
-        }
-        return mMediaController.getPackageName();
+    public MediaSource getMediaSource() {
+        return mMediaSource;
     }
 
     /**
@@ -247,19 +254,19 @@ public class PlaybackModel {
         if (metadata == null) {
             return null;
         }
-        return new MediaItemMetadata(mContext, metadata);
+        return new MediaItemMetadata(metadata);
     }
 
     /**
-     * @return an integer representing the maximum value for the progress bar corresponding on the
-     * current position in the media item, which can be obtained by calling {@link #getProgress()}.
+     * @return duration of the media item, in milliseconds. The current position in this duration
+     * can be obtained by calling {@link #getProgress()}.
      * Changes on this value will be notified through {@link PlaybackObserver#onMetadataChanged()}
      */
-    public int getMaxProgress() {
+    public long getMaxProgress() {
         if (mMediaController == null || mMediaController.getMetadata() == null) {
             return 0;
         } else {
-            return (int) mMediaController.getMetadata()
+            return mMediaController.getMetadata()
                     .getLong(MediaMetadata.METADATA_KEY_DURATION);
         }
     }
@@ -316,54 +323,37 @@ public class PlaybackModel {
      * @param extras additional data to send to the media source.
      */
     public void onCustomAction(String action, Bundle extras) {
+        if (mMediaController == null) return;
+        TransportControls cntrl = mMediaController.getTransportControls();
+
+        if (ACTION_SET_RATING.equals(action)) {
+            boolean setHeart = extras != null && extras.getBoolean(EXTRA_SET_HEART, false);
+            cntrl.setRating(Rating.newHeartRating(setHeart));
+        } else {
+            cntrl.sendCustomAction(action, extras);
+        }
+
         if (mMediaController != null) {
             mMediaController.getTransportControls().sendCustomAction(action, extras);
         }
     }
 
-    /** Third-party defined application theme to use * */
-    private static final String THEME_META_DATA_NAME =
-            "com.google.android.gms.car.application.theme";
-
     /**
-     * @return the accent color of the currently connected media source. Changes on this value will
-     * be notified through {@link PlaybackObserver#onSourceChanged()}
+     * Starts playing a given media item. This id corresponds to {@link MediaItemMetadata#getId()}.
      */
-    public int getAccentColor() {
-        if (mMediaController == null) {
-            return mContext.getResources().getColor(android.R.color.background_dark, null);
+    public void onPlayItem(String mediaItemId) {
+        if (mMediaController != null) {
+            mMediaController.getTransportControls().playFromMediaId(mediaItemId, null);
         }
-        return getAccentColor(getPackageName());
     }
 
-    private int getAccentColor(String packageName) {
-        int defaultColor = mContext.getResources().getColor(android.R.color.background_dark, null);
-        TypedArray ta = null;
-        try {
-            ApplicationInfo applicationInfo =
-                    mContext.getPackageManager().getApplicationInfo(packageName,
-                            PackageManager.GET_META_DATA);
-            // CharSequence title = applicationInfo.loadLabel(getContext().getPackageManager());
-            Context packageContext = mContext.createPackageContext(packageName, 0);
-            int appTheme = applicationInfo.metaData != null
-                    ? applicationInfo.metaData.getInt(THEME_META_DATA_NAME)
-                    : 0;
-            appTheme = appTheme == 0
-                    ? applicationInfo.theme
-                    : appTheme;
-            packageContext.setTheme(appTheme);
-            Resources.Theme theme = packageContext.getTheme();
-            ta = theme.obtainStyledAttributes(new int[] {
-                    android.R.attr.colorAccent
-            });
-            return ta.getColor(0, defaultColor);
-        } catch (PackageManager.NameNotFoundException e) {
-            Log.w(TAG, "Unable to obtain accent color from package: " + packageName);
-            return defaultColor;
-        } finally {
-            if (ta != null) {
-                ta.recycle();
-            }
+    /**
+     * Skips to a particular item in the media queue. This id is {@link MediaItemMetadata#mQueueId}
+     * of the items obtained through {@link #getQueue()}.
+     */
+    public void onSkipToQueueItem(long queueId) {
+        if (mMediaController != null) {
+            mMediaController.getTransportControls().skipToQueueItem(queueId);
         }
     }
 
@@ -388,9 +378,15 @@ public class PlaybackModel {
         if (state == null) {
             return ACTION_DISABLED;
         }
-        int stopAction = ((state.getActions() & PlaybackState.ACTION_PAUSE) != 0)
-                ? ACTION_PAUSE
-                : ACTION_STOP;
+
+        @Actions long actions = state.getActions();
+        int stopAction = ACTION_DISABLED;
+        if ((actions & (PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE)) != 0) {
+            stopAction = ACTION_PAUSE;
+        } else if ((actions & PlaybackState.ACTION_STOP) != 0) {
+            stopAction = ACTION_STOP;
+        }
+
         switch (state.getState()) {
             case PlaybackState.STATE_PLAYING:
             case PlaybackState.STATE_BUFFERING:
@@ -414,10 +410,10 @@ public class PlaybackModel {
     }
 
     /**
-     * @return the current playback progress. This is a value between 0 and
+     * @return the current playback progress, in milliseconds. This is a value between 0 and
      * {@link #getMaxProgress()}.
      */
-    public int getProgress() {
+    public long getProgress() {
         if (mMediaController == null) {
             return 0;
         }
@@ -433,7 +429,7 @@ public class PlaybackModel {
             speed = 0f;
         }
         long posDiff = (long) (timeDiff * speed);
-        return Math.min((int) (posDiff + state.getPosition()), getMaxProgress());
+        return Math.min(posDiff + state.getPosition(), getMaxProgress());
     }
 
     /**
@@ -512,14 +508,28 @@ public class PlaybackModel {
      */
     @NonNull
     public List<MediaItemMetadata> getQueue() {
+        if (mMediaController == null) {
+            return new ArrayList<>();
+        }
         List<MediaSession.QueueItem> items = mMediaController.getQueue();
         if (items != null) {
             return items.stream()
-                    .map(item -> new MediaItemMetadata(mContext, item))
+                    .map(MediaItemMetadata::new)
                     .collect(Collectors.toList());
         } else {
             return new ArrayList<>();
         }
+    }
+
+    /**
+     * @return the title of the queue or NULL if not available.
+     */
+    @Nullable
+    public CharSequence getQueueTitle() {
+        if (mMediaController == null) {
+            return null;
+        }
+        return mMediaController.getQueueTitle();
     }
 
     /**
@@ -528,8 +538,35 @@ public class PlaybackModel {
      * {@link PlaybackObserver#onPlaybackStateChanged()}.
      */
     public boolean hasQueue() {
+        if (mMediaController == null) {
+            return false;
+        }
         List<MediaSession.QueueItem> items = mMediaController.getQueue();
         return items != null && !items.isEmpty();
+    }
+
+    private @Nullable CustomPlaybackAction getRatingAction() {
+        PlaybackState playbackState = mMediaController.getPlaybackState();
+        if (playbackState == null) return null;
+
+        long stdActions = playbackState.getActions();
+        if ((stdActions & PlaybackState.ACTION_SET_RATING) == 0) return null;
+
+        int ratingType = mMediaController.getRatingType();
+        if (ratingType != Rating.RATING_HEART) return null;
+
+        MediaMetadata metadata = mMediaController.getMetadata();
+        boolean hasHeart = false;
+        if (metadata != null) {
+            Rating rating = metadata.getRating(MediaMetadata.METADATA_KEY_USER_RATING);
+            hasHeart = rating != null && rating.hasHeart();
+        }
+
+        int iconResource = hasHeart ? R.drawable.ic_star_filled : R.drawable.ic_star_empty;
+        Drawable icon = mContext.getResources().getDrawable(iconResource, null);
+        Bundle extras = new Bundle();
+        extras.putBoolean(EXTRA_SET_HEART, !hasHeart);
+        return new CustomPlaybackAction(icon, ACTION_SET_RATING, extras);
     }
 
     /**
@@ -539,11 +576,14 @@ public class PlaybackModel {
      */
     public List<CustomPlaybackAction> getCustomActions() {
         List<CustomPlaybackAction> actions = new ArrayList<>();
-        if (mMediaController == null || mMediaController.getPlaybackState() == null) {
-            return actions;
-        }
-        for (PlaybackState.CustomAction action : mMediaController.getPlaybackState()
-                .getCustomActions()) {
+        if (mMediaController == null) return actions;
+        PlaybackState playbackState = mMediaController.getPlaybackState();
+        if (playbackState == null) return actions;
+
+        CustomPlaybackAction ratingAction = getRatingAction();
+        if (ratingAction != null) actions.add(ratingAction);
+
+        for (PlaybackState.CustomAction action : playbackState.getCustomActions()) {
             Resources resources = getResourcesForPackage(mMediaController.getPackageName());
             if (resources == null) {
                 actions.add(null);
