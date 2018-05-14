@@ -16,110 +16,284 @@
 
 package com.android.car.media.common;
 
+import android.annotation.DrawableRes;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.media.MediaDescription;
 import android.media.MediaMetadata;
+import android.media.browse.MediaBrowser;
 import android.media.session.MediaSession;
+import android.net.Uri;
+import android.os.Parcel;
+import android.os.Parcelable;
+import android.widget.ImageView;
+
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.RequestBuilder;
+import com.bumptech.glide.request.RequestOptions;
+import com.bumptech.glide.request.target.SimpleTarget;
+import com.bumptech.glide.request.target.Target;
+import com.bumptech.glide.request.transition.Transition;
+
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Abstract representation of a media item metadata.
  */
-public class MediaItemMetadata {
-    private final MediaMetadata mMediaMetadata;
+public class MediaItemMetadata implements Parcelable {
+    private static final String TAG = "MediaItemMetadata";
+    @NonNull
     private final MediaDescription mMediaDescription;
-    private final Context mContext;
-
-    /** Media item title */
     @Nullable
-    public final CharSequence mTitle;
+    private final Long mQueueId;
+    private final boolean mIsBrowsable;
+    private final boolean mIsPlayable;
 
-    /** Media item subtitle */
-    @Nullable
-    public final CharSequence mSubtitle;
-
-    /** Media item description */
-    @Nullable
-    public final CharSequence mDescription;
-
-    /** Creates an instance based on the individual pieces of data */
-    public MediaItemMetadata(Context context, MediaMetadata metadata) {
-        MediaDescription description = metadata.getDescription();
-        mContext = context;
-        mTitle = description.getTitle();
-        mSubtitle = description.getSubtitle();
-        mDescription = description.getDescription();
-        mMediaMetadata = metadata;
-        mMediaDescription = metadata.getDescription();
+    /** Creates an instance based on a {@link MediaMetadata} */
+    public MediaItemMetadata(@NonNull MediaMetadata metadata) {
+        this(metadata.getDescription(), null, false, false);
     }
 
     /** Creates an instance based on a {@link MediaSession.QueueItem} */
-    public MediaItemMetadata(Context context, MediaSession.QueueItem queueItem) {
-        MediaDescription description = queueItem.getDescription();
-        mContext = context;
-        mTitle = description.getTitle();
-        mSubtitle = description.getSubtitle();
-        mDescription = description.getDescription();
-        mMediaMetadata = null;
-        mMediaDescription = queueItem.getDescription();
+    public MediaItemMetadata(@NonNull MediaSession.QueueItem queueItem) {
+        this(queueItem.getDescription(), queueItem.getQueueId(), false, true);
+    }
+
+    /** Creates an instance based on a {@link MediaBrowser.MediaItem} */
+    public MediaItemMetadata(@NonNull MediaBrowser.MediaItem item) {
+        this(item.getDescription(), null, item.isBrowsable(), item.isPlayable());
+    }
+
+    /** Creates an instance based on a {@link Parcel} */
+    public MediaItemMetadata(@NonNull Parcel in) {
+        mMediaDescription = (MediaDescription) in.readValue(
+                MediaDescription.class.getClassLoader());
+        mQueueId = in.readByte() == 0x00 ? null : in.readLong();
+        mIsBrowsable = in.readByte() != 0x00;
+        mIsPlayable = in.readByte() != 0x00;
+    }
+
+    private MediaItemMetadata(MediaDescription description, Long queueId, boolean isBrowsable,
+            boolean isPlayable) {
+        mMediaDescription = description;
+        mQueueId = queueId;
+        mIsPlayable = isPlayable;
+        mIsBrowsable = isBrowsable;
+    }
+
+    /** @return media item id */
+    @Nullable
+    public String getId() {
+        return mMediaDescription.getMediaId();
+    }
+
+    /** @return media item title */
+    @Nullable
+    public CharSequence getTitle() {
+        return mMediaDescription.getTitle();
+    }
+
+    /** @return media item subtitle */
+    @Nullable
+    public CharSequence getSubtitle() {
+        return mMediaDescription.getSubtitle();
+    }
+
+    /** @return media item description */
+    @Nullable
+    public CharSequence getDescription() {
+        return mMediaDescription.getSubtitle();
     }
 
     /**
-     * @return a {@link Drawable} corresponding to the album art of this item.
+     * An id that can be used on {@link PlaybackModel#onSkipToQueueItem(long)}
+     *
+     * @return the id of this item in the session queue, or NULL if this is not a session queue
+     * item.
      */
     @Nullable
-    public Drawable getAlbumArt() {
-        Drawable drawable = null;
-        if (mMediaMetadata != null) {
-            drawable = getAlbumArtFromMetadata(mContext, mMediaMetadata);
-        }
-        if (drawable == null && mMediaDescription != null) {
-            drawable = getAlbumArtFromDescription(mContext, mMediaDescription);
-        }
-        // TODO(b/76099191): Implement caching
-        return drawable;
+    public Long getQueueId() {
+        return mQueueId;
     }
 
-    private static Drawable getAlbumArtFromMetadata(Context context, MediaMetadata metadata) {
-        Bitmap icon = getMetadataBitmap(metadata);
-        if (icon != null) {
-            return new BitmapDrawable(context.getResources(), icon);
-        } else {
-            // TODO(b/76099191): get icon from metadata URIs
-        }
-        return null;
+    /**
+     * @return album art bitmap, or NULL if this item doesn't have a local album art. In this,
+     * the {@link #getAlbumArtUri()} should be used to obtain a reference to a remote bitmap.
+     */
+    public Bitmap getAlbumArtBitmap() {
+        return mMediaDescription.getIconBitmap();
     }
 
-    private static Drawable getAlbumArtFromDescription(Context context,
-            MediaDescription description) {
-        Bitmap icon = description.getIconBitmap();
-        if (icon != null) {
-            return new BitmapDrawable(context.getResources(), icon);
-        } else {
-            // TODO(b/76099191) get icon from description icon URI
-        }
-        return null;
+    /**
+     * @return an {@link Uri} referencing the album art bitmap.
+     */
+    public Uri getAlbumArtUri() {
+        return mMediaDescription.getIconUri();
     }
 
-    private static final String[] PREFERRED_BITMAP_ORDER = {
-            MediaMetadata.METADATA_KEY_ALBUM_ART,
-            MediaMetadata.METADATA_KEY_ART,
-            MediaMetadata.METADATA_KEY_DISPLAY_ICON
-    };
+    /**
+     * Updates the given {@link ImageView} with the album art of the given media item. This is an
+     * asynchronous operation.
+     * Note: If a view is set using this method, it should also be cleared using this same method.
+     * Given that the loading is asynchronous, missing to use this method for clearing could cause
+     * a delayed request to set an undesired image, or caching entries to be used for images not
+     * longer necessary.
+     *
+     * @param context          {@link Context} used to load resources from
+     * @param metadata         metadata to use, or NULL if the {@link ImageView} should be cleared.
+     * @param imageView        loading target
+     * @param loadingIndicator a drawable resource that would be set into the {@link ImageView}
+     *                         while the image is being downloaded, or 0 if no loading indicator
+     *                         is required.
+     */
+    public static void updateImageView(Context context, @Nullable MediaItemMetadata metadata,
+            ImageView imageView, @DrawableRes int loadingIndicator) {
+        Glide.with(context).clear(imageView);
+        if (metadata == null) {
+            imageView.setImageBitmap(null);
+            return;
+        }
+        Bitmap image = metadata.getAlbumArtBitmap();
+        if (image != null) {
+            imageView.setImageBitmap(image);
+            return;
+        }
+        Uri imageUri = metadata.getAlbumArtUri();
+        if (imageUri != null) {
+            Glide.with(context)
+                    .load(imageUri)
+                    .apply(RequestOptions.placeholderOf(loadingIndicator))
+                    .into(imageView);
+            return;
+        }
+        imageView.setImageBitmap(null);
+    }
 
-    @Nullable
-    private static Bitmap getMetadataBitmap(@NonNull MediaMetadata metadata) {
-        // Get the best art bitmap we can find
-        for (String bitmapKey : PREFERRED_BITMAP_ORDER) {
-            Bitmap bitmap = metadata.getBitmap(bitmapKey);
-            if (bitmap != null) {
-                return bitmap;
+    /**
+     * Loads the album art of this media item asynchronously. The loaded image will be scaled to
+     * fit into the given view size.
+     * Using {@link #updateImageView(Context, MediaItemMetadata, ImageView, int)} method is
+     * preferred. Only use this method if you are going to apply transformations to the loaded
+     * image.
+     *
+     * @param width  desired width (should be > 0)
+     * @param height desired height (should be > 0)
+     * @param fit    whether the image should be scaled to fit (fitCenter), or it should be cropped
+     *               (centerCrop).
+     * @return a {@link CompletableFuture} that will be completed once the image is loaded, or the
+     * loading fails.
+     */
+    public CompletableFuture<Bitmap> getAlbumArt(Context context, int width, int height,
+            boolean fit) {
+        Bitmap image = getAlbumArtBitmap();
+        if (image != null) {
+            return CompletableFuture.completedFuture(image);
+        }
+        Uri imageUri = getAlbumArtUri();
+        if (imageUri != null) {
+            CompletableFuture<Bitmap> bitmapCompletableFuture = new CompletableFuture<>();
+            RequestBuilder<Bitmap> builder = Glide.with(context)
+                    .asBitmap()
+                    .load(getAlbumArtUri());
+            if (fit) {
+                builder = builder.apply(RequestOptions.fitCenterTransform());
+            } else {
+                builder = builder.apply(RequestOptions.centerCropTransform());
             }
+            Target<Bitmap> target = new SimpleTarget<Bitmap>(width, height) {
+                @Override
+                public void onResourceReady(@NonNull Bitmap bitmap,
+                        @Nullable Transition<? super Bitmap> transition) {
+                    bitmapCompletableFuture.complete(bitmap);
+                }
+
+                @Override
+                public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                    bitmapCompletableFuture.completeExceptionally(
+                            new IllegalStateException("Unknown error"));
+                }
+            };
+            builder.into(target);
+            return bitmapCompletableFuture;
         }
-        return null;
+        return CompletableFuture.completedFuture(null);
+    }
+
+    public boolean isBrowsable() {
+        return mIsBrowsable;
+    }
+
+    public boolean isPlayable() {
+        return mIsPlayable;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        MediaItemMetadata that = (MediaItemMetadata) o;
+        return mIsBrowsable == that.mIsBrowsable
+                && mIsPlayable == that.mIsPlayable
+                && Objects.equals(getId(), that.getId())
+                && Objects.equals(getTitle(), that.getTitle())
+                && Objects.equals(getSubtitle(), that.getSubtitle())
+                && Objects.equals(getAlbumArtUri(), that.getAlbumArtUri())
+                && Objects.equals(mQueueId, that.mQueueId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(mMediaDescription.getMediaId(), mQueueId, mIsBrowsable, mIsPlayable);
+    }
+
+    @Override
+    public int describeContents() {
+        return 0;
+    }
+
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+        dest.writeValue(mMediaDescription);
+        if (mQueueId == null) {
+            dest.writeByte((byte) (0x00));
+        } else {
+            dest.writeByte((byte) (0x01));
+            dest.writeLong(mQueueId);
+        }
+        dest.writeByte((byte) (mIsBrowsable ? 0x01 : 0x00));
+        dest.writeByte((byte) (mIsPlayable ? 0x01 : 0x00));
+    }
+
+    @SuppressWarnings("unused")
+    public static final Parcelable.Creator<MediaItemMetadata> CREATOR =
+            new Parcelable.Creator<MediaItemMetadata>() {
+                @Override
+                public MediaItemMetadata createFromParcel(Parcel in) {
+                    return new MediaItemMetadata(in);
+                }
+
+                @Override
+                public MediaItemMetadata[] newArray(int size) {
+                    return new MediaItemMetadata[size];
+                }
+            };
+
+    @Override
+    public String toString() {
+        return "[Id: "
+                + (mMediaDescription != null ? mMediaDescription.getMediaId() : "-")
+                + ", Queue Id: "
+                + (mQueueId != null ? mQueueId : "-")
+                + ", title: "
+                + (mMediaDescription != null ? mMediaDescription.getTitle() : "-")
+                + ", subtitle: "
+                + (mMediaDescription != null ? mMediaDescription.getSubtitle() : "-")
+                + ", album art URI: "
+                + (mMediaDescription != null ? mMediaDescription.getIconUri() : "-")
+                + "]";
     }
 }
