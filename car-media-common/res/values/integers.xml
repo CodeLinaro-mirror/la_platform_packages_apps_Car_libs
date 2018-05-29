@@ -20,4 +20,7 @@
 
     <!-- The maximum number of lines for the subtitle of a currently plaing media item. -->
     <integer name="playback_subtitle_text_max_lines">1</integer>
+
+    <!-- The amount of time it takes for a new album image to fade in. -->
+    <integer name="new_album_art_fade_in_duration">250</integer>
 </resources>

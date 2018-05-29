@@ -22,9 +22,6 @@ LOCAL_SRC_FILES := $(call all-java-files-under, src)
 
 LOCAL_RESOURCE_DIR := $(LOCAL_PATH)/res
 
-# Work around limitations of AAR prebuilts
-LOCAL_RESOURCE_DIR += prebuilts/sdk/current/car/car/res
-
 LOCAL_MODULE := car-apps-common
 
 LOCAL_MODULE_TAGS := optional
@@ -35,14 +32,6 @@ LOCAL_PROGUARD_ENABLED := disabled
 
 LOCAL_USE_AAPT2 := true
 
-LOCAL_STATIC_ANDROID_LIBRARIES := \
-    android-support-v4
-
-LOCAL_STATIC_JAVA_LIBRARIES := \
-    android-support-annotations
-
 LOCAL_RESOURCE_DIR := $(LOCAL_PATH)/res
-
-include packages/apps/Car/libs/car-stream-ui-lib/car-stream-ui-lib.mk
 
 include $(BUILD_STATIC_JAVA_LIBRARY)
