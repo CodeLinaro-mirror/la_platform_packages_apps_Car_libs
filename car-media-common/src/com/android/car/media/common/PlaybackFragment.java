@@ -38,6 +38,7 @@ import java.util.Objects;
  * hosting application.
  */
 public class PlaybackFragment extends Fragment {
+    private ActiveMediaSourceManager mActiveMediaSourceManager;
     private PlaybackModel mModel;
     private CrossfadeImageView mAlbumBackground;
     private PlaybackControls mPlaybackControls;
@@ -47,7 +48,8 @@ public class PlaybackFragment extends Fragment {
     private TextView mSubtitle;
     private MediaItemMetadata mCurrentMetadata;
 
-    private PlaybackModel.PlaybackObserver mObserver = new PlaybackModel.PlaybackObserver() {
+    private PlaybackModel.PlaybackObserver mPlaybackObserver =
+            new PlaybackModel.PlaybackObserver() {
         @Override
         public void onSourceChanged() {
             updateMetadata();
@@ -58,17 +60,20 @@ public class PlaybackFragment extends Fragment {
             updateMetadata();
         }
     };
-
-    @Override
-    public void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-    }
+    private ActiveMediaSourceManager.Observer mActiveSourceObserver =
+            new ActiveMediaSourceManager.Observer() {
+        @Override
+        public void onActiveSourceChanged() {
+            mModel.setMediaController(mActiveMediaSourceManager.getMediaController());
+        }
+    };
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
             Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.car_playback_fragment, container, false);
+        mActiveMediaSourceManager = new ActiveMediaSourceManager(getContext());
         mModel = new PlaybackModel(getContext());
         mAlbumBackground = view.findViewById(R.id.album_background);
         mPlaybackControls = view.findViewById(R.id.playback_controls);
@@ -79,7 +84,20 @@ public class PlaybackFragment extends Fragment {
         mSubtitle = view.findViewById(R.id.subtitle);
 
         mAlbumBackground.setOnClickListener(v -> {
-            Intent intent = new Intent(Car.CAR_INTENT_ACTION_MEDIA_TEMPLATE);
+            MediaSource mediaSource = mModel.getMediaSource();
+            Intent intent;
+            if (mediaSource != null && mediaSource.isCustom()) {
+                // We are playing a custom app. Jump to it, not to the template
+                intent = getContext().getPackageManager()
+                        .getLaunchIntentForPackage(mediaSource.getPackageName());
+            } else if (mediaSource != null) {
+                // We are playing a standard app. Open the template to browse it.
+                intent = new Intent(Car.CAR_INTENT_ACTION_MEDIA_TEMPLATE);
+                intent.putExtra(Car.CAR_EXTRA_MEDIA_PACKAGE, mediaSource.getPackageName());
+            } else {
+                // We are not playing. Open the template to start playing something.
+                intent = new Intent(Car.CAR_INTENT_ACTION_MEDIA_TEMPLATE);
+            }
             startActivity(intent);
         });
 
@@ -89,13 +107,15 @@ public class PlaybackFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
-        mModel.registerObserver(mObserver);
+        mActiveMediaSourceManager.registerObserver(mActiveSourceObserver);
+        mModel.registerObserver(mPlaybackObserver);
     }
 
     @Override
     public void onStop() {
         super.onStop();
-        mModel.unregisterObserver(mObserver);
+        mActiveMediaSourceManager.unregisterObserver(mActiveSourceObserver);
+        mModel.unregisterObserver(mPlaybackObserver);
     }
 
     private void updateMetadata() {
