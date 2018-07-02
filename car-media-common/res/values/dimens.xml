@@ -15,9 +15,8 @@
   limitations under the License.
 -->
 <resources>
-
-    <!-- Playback -->
-    <item name="playback_initial_scrim_alpha" format="float" type="dimen">0.8</item>
+    <!-- Album art scrim -->
+    <item name="album_art_scrim_alpha" format="float" type="dimen">0.6</item>
 
     <!-- Fab -->
     <dimen name="car_fab_elevation">8dp</dimen>
