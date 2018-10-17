@@ -21,6 +21,7 @@ import static androidx.lifecycle.Transformations.switchMap;
 
 import static com.android.car.arch.common.LiveDataFunctions.coalesceNull;
 import static com.android.car.arch.common.LiveDataFunctions.combine;
+import static com.android.car.arch.common.LiveDataFunctions.dataOf;
 import static com.android.car.arch.common.LiveDataFunctions.mapNonNull;
 import static com.android.car.arch.common.LiveDataFunctions.nullLiveData;
 
@@ -29,9 +30,12 @@ import android.annotation.Nullable;
 import android.annotation.UiThread;
 import android.app.Application;
 import android.content.ComponentName;
-import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
-import android.media.session.MediaSession;
+import android.os.RemoteException;
+import android.support.v4.media.MediaBrowserCompat;
+import android.support.v4.media.session.MediaControllerCompat;
+import android.support.v4.media.session.MediaSessionCompat;
+import android.util.Log;
 
 import androidx.annotation.VisibleForTesting;
 import androidx.arch.core.util.Function;
@@ -50,20 +54,21 @@ import java.util.function.BiFunction;
  * Contains observable data needed for displaying playback and browse UI
  */
 public class MediaSourceViewModel extends AndroidViewModel {
+    private static final String TAG = "MediaSourceViewModel";
 
-    private final LiveData<List<SimpleMediaSource>> mMediaSources;
+    private final LiveData<List<MediaSource>> mMediaSources;
 
     private final LiveData<Boolean> mHasMediaSources;
 
-    private final MutableLiveData<SimpleMediaSource> mSelectedMediaSource = new MutableLiveData<>();
+    private final MutableLiveData<MediaSource> mSelectedMediaSource = dataOf(null);
 
-    private final LiveData<MediaBrowser> mConnectedMediaBrowser;
+    private final LiveData<MediaBrowserCompat> mConnectedMediaBrowser;
 
     // Media controller for selected media source.
-    private final LiveData<MediaController> mMediaController;
+    private final LiveData<MediaControllerCompat> mMediaController;
 
     // Media controller for active media source, may not be the same as selected media source.
-    private final LiveData<MediaController> mTopActiveMediaController;
+    private final LiveData<MediaControllerCompat> mTopActiveMediaController;
 
     private final LiveData<Boolean> mIsCurrentMediaSourcePlaying;
 
@@ -72,16 +77,16 @@ public class MediaSourceViewModel extends AndroidViewModel {
      */
     @VisibleForTesting
     interface InputFactory {
-        LiveData<List<SimpleMediaSource>> createMediaSources();
+        LiveData<List<MediaSource>> createMediaSources();
 
         LiveData<MediaBrowserState> createMediaBrowserConnector(
                 @NonNull ComponentName browseService);
 
         ActiveMediaSelector createActiveMediaSelector();
 
-        LiveData<List<MediaController>> createActiveMediaControllerData();
+        LiveData<List<MediaControllerCompat>> createActiveMediaControllerData();
 
-        MediaController getControllerForSession(@Nullable MediaSession.Token session);
+        MediaControllerCompat getControllerForSession(@Nullable MediaSessionCompat.Token session);
     }
 
     /**
@@ -93,7 +98,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
         this(application, new InputFactory() {
 
             @Override
-            public LiveData<List<SimpleMediaSource>> createMediaSources() {
+            public LiveData<List<MediaSource>> createMediaSources() {
                 return new MediaSourcesLiveData(application);
             }
 
@@ -104,7 +109,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
             }
 
             @Override
-            public LiveData<List<MediaController>> createActiveMediaControllerData() {
+            public LiveData<List<MediaControllerCompat>> createActiveMediaControllerData() {
                 return new ActiveMediaControllersLiveData(application);
             }
 
@@ -114,9 +119,15 @@ public class MediaSourceViewModel extends AndroidViewModel {
             }
 
             @Override
-            public MediaController getControllerForSession(@Nullable MediaSession.Token token) {
+            public MediaControllerCompat getControllerForSession(
+                    @Nullable MediaSessionCompat.Token token) {
                 if (token == null) return null;
-                return new MediaController(application, token);
+                try {
+                    return new MediaControllerCompat(application, token);
+                } catch (RemoteException e) {
+                    Log.e(TAG, "Couldn't get MediaControllerCompat", e);
+                    return null;
+                }
             }
         });
     }
@@ -125,7 +136,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
     MediaSourceViewModel(@NonNull Application application, @NonNull InputFactory inputFactory) {
         super(application);
 
-        LiveData<List<MediaController>> activeMediaControllers =
+        LiveData<List<MediaControllerCompat>> activeMediaControllers =
                 inputFactory.createActiveMediaControllerData();
         ActiveMediaSelector mediaSelector = inputFactory.createActiveMediaSelector();
         mTopActiveMediaController = map(activeMediaControllers,
@@ -134,7 +145,12 @@ public class MediaSourceViewModel extends AndroidViewModel {
         mMediaSources = inputFactory.createMediaSources();
         mHasMediaSources = map(mMediaSources, sources -> sources != null && !sources.isEmpty());
 
-        LiveData<MediaBrowserState> mediaBrowserState = switchMap(mSelectedMediaSource,
+        // If the selected MediaSource is null, use the active MediaSource if available.
+        LiveData<MediaSource> selectedSource = coalesceNull(this.mSelectedMediaSource,
+                mapNonNull(getTopActiveMediaController(),
+                        controller -> new MediaSource(application, controller.getPackageName())));
+
+        LiveData<MediaBrowserState> mediaBrowserState = switchMap(selectedSource,
                 (mediaSource) -> {
                     if (mediaSource == null) {
                         return nullLiveData();
@@ -149,16 +165,17 @@ public class MediaSourceViewModel extends AndroidViewModel {
                 state -> state != null && (state.mConnectionState == ConnectionState.CONNECTED)
                         ? state.mMediaBrowser : null);
 
-        LiveData<MediaController> controllerFromActiveList =
-                combine(activeMediaControllers, mSelectedMediaSource,
+        LiveData<MediaControllerCompat> controllerFromActiveList =
+                combine(activeMediaControllers, selectedSource,
                         mediaSelector::getControllerForSource);
-        LiveData<MediaController> controllerFromMediaBrowser = mapNonNull(mConnectedMediaBrowser,
-                browser -> inputFactory.getControllerForSession(browser.getSessionToken()));
+        LiveData<MediaControllerCompat> controllerFromMediaBrowser =
+                mapNonNull(mConnectedMediaBrowser,
+                        browser -> inputFactory.getControllerForSession(browser.getSessionToken()));
         // Prefer fetching MediaController from MediaSessionManager's active controller
         // list. Otherwise use controller from MediaBrowser (which requires connecting to it).
         mMediaController = coalesceNull(controllerFromActiveList, controllerFromMediaBrowser);
 
-        mIsCurrentMediaSourcePlaying = combine(mTopActiveMediaController, mSelectedMediaSource,
+        mIsCurrentMediaSourcePlaying = combine(mTopActiveMediaController, selectedSource,
                 (mediaController, mediaSource) ->
                         mediaController != null && mediaSource != null
                                 && Objects.equals(mediaController.getPackageName(),
@@ -168,7 +185,8 @@ public class MediaSourceViewModel extends AndroidViewModel {
     /**
      * Returns a live list of all MediaSources that can be selected for playback
      */
-    public LiveData<List<SimpleMediaSource>> getMediaSources() {
+    @NonNull
+    public LiveData<List<MediaSource>> getMediaSources() {
         return mMediaSources;
     }
 
@@ -183,7 +201,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
     /**
      * Returns a LiveData that emits the MediaSource that is to be browsed or displayed.
      */
-    public LiveData<SimpleMediaSource> getSelectedMediaSource() {
+    public LiveData<MediaSource> getSelectedMediaSource() {
         return mSelectedMediaSource;
     }
 
@@ -192,7 +210,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
      * connection may be made and provided through {@link #getConnectedMediaBrowser()}.
      */
     @UiThread
-    public void setSelectedMediaSource(@Nullable SimpleMediaSource mediaSource) {
+    public void setSelectedMediaSource(@Nullable MediaSource mediaSource) {
         mSelectedMediaSource.setValue(mediaSource);
     }
 
@@ -202,7 +220,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
      * not connected. Observing the LiveData will attempt to connect to a media browse session if
      * possible.
      */
-    public LiveData<MediaBrowser> getConnectedMediaBrowser() {
+    public LiveData<MediaBrowserCompat> getConnectedMediaBrowser() {
         return mConnectedMediaBrowser;
     }
 
@@ -211,7 +229,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
      * source, or emits {@code null} if the media source doesn't support browsing or the browser is
      * not connected.
      */
-    public LiveData<MediaController> getMediaController() {
+    public LiveData<MediaControllerCompat> getMediaController() {
         return mMediaController;
     }
 
@@ -219,7 +237,7 @@ public class MediaSourceViewModel extends AndroidViewModel {
      * Returns a LiveData that emits a {@link MediaController} for the primary active media source.
      * Note that this may not be from the selected media source.
      */
-    public LiveData<MediaController> getTopActiveMediaController() {
+    public LiveData<MediaControllerCompat> getTopActiveMediaController() {
         return mTopActiveMediaController;
     }
 
