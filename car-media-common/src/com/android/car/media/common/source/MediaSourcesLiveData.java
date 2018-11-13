@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-package com.android.car.media.common;
+package com.android.car.media.common.source;
 
+import android.annotation.NonNull;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -25,100 +26,63 @@ import android.content.pm.ResolveInfo;
 import android.service.media.MediaBrowserService;
 import android.util.Log;
 
-import java.util.ArrayList;
+import androidx.lifecycle.LiveData;
+
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
- * This manager provides access to the list of all possible media sources that can be selected
+ * A LiveData that provides access to the list of all possible media sources that can be selected
  * to be played.
- * <p>
- * It also provides means to set and retrieve the last played media source, in order to disambiguate
- * in cases where there is no media application currently playing.
  */
-public class MediaSourcesManager {
-    private static final String TAG = "MediaSourcesManager";
+class MediaSourcesLiveData extends LiveData<List<MediaSource>> {
+
+    private static final String TAG = "MediaSourcesLiveData";
     private final Context mContext;
-    private List<MediaSource> mMediaSources;
-    private List<Observer> mObservers = new ArrayList<>();
-    private static AppInstallUninstallReceiver sReceiver;
 
-    /**
-     * Observer of media source changes
-     */
-    public interface Observer {
-        /**
-         * Invoked when the list of media sources has changed
-         */
-        void onMediaSourcesChanged();
-    }
+    private final BroadcastReceiver mAppInstallUninstallReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            updateMediaSources();
+        }
+    };
 
-    /**
-     * Creates a new instance of the manager for the given context
-     */
-    public MediaSourcesManager(Context context) {
+    MediaSourcesLiveData(@NonNull Context context) {
         mContext = context;
     }
 
-    /**
-     * Registers an observer. Consumers must remember to unregister their observers to avoid
-     * memory leaks.
-     */
-    public void registerObserver(Observer observer) {
-        mObservers.add(observer);
-        if (sReceiver == null) {
-            registerBroadcastReceiver();
-            updateMediaSources();
-        }
+    @Override
+    protected void onActive() {
+        super.onActive();
+        updateMediaSources();
+        registerBroadcastReceiver();
     }
 
-    /**
-     * Unregisters an observer.
-     */
-    public void unregisterObserver(Observer observer) {
-        mObservers.remove(observer);
-        if (mObservers.isEmpty() && sReceiver != null) {
-            unregisterBroadcastReceiver();
-        }
-    }
-
-    private void notify(Consumer<Observer> notification) {
-        for (Observer observer : mObservers) {
-            notification.accept(observer);
-        }
-    }
-
-    /**
-     * Returns the list of available media sources.
-     */
-    public List<MediaSource> getMediaSources() {
-        if (sReceiver == null) {
-            updateMediaSources();
-        }
-        return mMediaSources;
+    @Override
+    protected void onInactive() {
+        super.onInactive();
+        unregisterBroadcastReceiver();
     }
 
     private void registerBroadcastReceiver() {
-        sReceiver = new AppInstallUninstallReceiver();
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_PACKAGE_ADDED);
         filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
         filter.addDataScheme("package");
-        mContext.getApplicationContext().registerReceiver(sReceiver, filter);
+        mContext.getApplicationContext().registerReceiver(mAppInstallUninstallReceiver, filter);
     }
 
     private void unregisterBroadcastReceiver() {
-        mContext.getApplicationContext().unregisterReceiver(sReceiver);
-        sReceiver = null;
+        mContext.getApplicationContext().unregisterReceiver(mAppInstallUninstallReceiver);
     }
 
     private void updateMediaSources() {
-        mMediaSources = getPackageNames().stream()
-                .filter(packageName -> packageName != null)
+        List<MediaSource> mediaSources = getPackageNames().stream()
+                .filter(Objects::nonNull)
                 .map(packageName -> new MediaSource(mContext, packageName))
                 .filter(mediaSource -> {
                     if (mediaSource.getName() == null) {
@@ -130,6 +94,7 @@ public class MediaSourcesManager {
                 })
                 .sorted(Comparator.comparing(mediaSource -> mediaSource.getName().toString()))
                 .collect(Collectors.toList());
+        setValue(mediaSources);
     }
 
     /**
@@ -158,11 +123,4 @@ public class MediaSourcesManager {
         return apps;
     }
 
-    private class AppInstallUninstallReceiver extends BroadcastReceiver {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            updateMediaSources();
-            MediaSourcesManager.this.notify(Observer::onMediaSourcesChanged);
-        }
-    }
 }

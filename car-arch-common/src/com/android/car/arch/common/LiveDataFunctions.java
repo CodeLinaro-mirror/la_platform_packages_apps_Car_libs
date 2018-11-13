@@ -32,6 +32,7 @@ import androidx.lifecycle.Transformations;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -109,12 +110,21 @@ public class LiveDataFunctions {
      * observers when the new value is distinct ({@link Objects#equals(Object, Object)}
      */
     public static <T> LiveData<T> distinct(@NonNull LiveData<T> source) {
+        return distinct(source, Objects::equals);
+    }
+
+    /**
+     * Returns a LiveData that emits the same value as {@code source}, but only notifies its
+     * observers when the new value is distinct ({@code areEqual} returns {@code false})
+     */
+    public static <T> LiveData<T> distinct(@NonNull LiveData<T> source,
+            @NonNull BiPredicate<T, T> areEqual) {
         return new MediatorLiveData<T>() {
             private boolean mInitialized = false;
 
             {
                 addSource(source, value -> {
-                    if (!mInitialized || !Objects.equals(value, getValue())) {
+                    if (!mInitialized || !areEqual.test(value, getValue())) {
                         mInitialized = true;
                         setValue(value);
                     }
@@ -173,6 +183,27 @@ public class LiveDataFunctions {
     public static <T, R> LiveData<R> mapNonNull(@NonNull LiveData<T> source, @Nullable R nullValue,
             @NonNull Function<T, R> func) {
         return Transformations.map(source, value -> value == null ? nullValue : func.apply(value));
+    }
+
+    /**
+     * Similar to {@link Transformations#switchMap(LiveData, Function)}, but emits {@code null} when
+     * {@code source} emits {@code null}. The input to {@code func} may be treated as not nullable.
+     */
+    public static <T, R> LiveData<R> switchMapNonNull(@NonNull LiveData<T> source,
+            @NonNull Function<T, LiveData<R>> func) {
+        return switchMapNonNull(source, null, func);
+    }
+
+    /**
+     * Similar to {@link Transformations#switchMap(LiveData, Function)}, but emits {@code nullValue}
+     * when {@code source} emits {@code null}. The input to {@code func} may be treated as not
+     * nullable.
+     */
+    public static <T, R> LiveData<R> switchMapNonNull(@NonNull LiveData<T> source,
+            @Nullable R nullValue,
+            @NonNull Function<T, LiveData<R>> func) {
+        return Transformations.switchMap(source,
+                value -> value == null ? nullLiveData() : func.apply(value));
     }
 
     /**
@@ -413,6 +444,31 @@ public class LiveDataFunctions {
     }
 
     /**
+     * Returns a LiveData that emits the value of {@code source} if it is not {@code null},
+     * otherwise it emits the value of {@code fallback}.
+     *
+     * @param source   The LiveData whose value should be emitted if not {@code null}
+     * @param fallback The LiveData whose value should be emitted when {@code source} emits {@code
+     *                 null}
+     */
+    public static <T> LiveData<T> coalesceNull(@NonNull LiveData<T> source,
+            @NonNull LiveData<T> fallback) {
+        return new BinaryOperation<>(source, fallback, true, false,
+                (sourceValue, fallbackValue) -> sourceValue == null ? fallbackValue : sourceValue);
+    }
+
+    /**
+     * Returns a LiveData that emits the value of {@code source} if it is not {@code null},
+     * otherwise it emits {@code fallback}.
+     *
+     * @param source   The LiveData whose value should be emitted if not {@code null}
+     * @param fallback The value that should be emitted when {@code source} emits {@code null}
+     */
+    public static <T> LiveData<T> coalesceNull(@NonNull LiveData<T> source, T fallback) {
+        return Transformations.map(source, value -> value == null ? fallback : value);
+    }
+
+    /**
      * Returns a LiveData that emits a Pair containing the values of the two parameter LiveDatas. If
      * either parameter is uninitialized, the resulting LiveData is also uninitialized.
      * <p>
@@ -454,6 +510,23 @@ public class LiveDataFunctions {
     }
 
     /**
+     * Returns a switch Function that splits a pair into two separate arguments. This method is
+     * mainly used to simplify lambda expressions and enable method references for {@link
+     * Transformations#switchMap(LiveData, Function) switchMaps}, especially in combination with
+     * {@link #pair(LiveData, LiveData)}.
+     */
+    public static <T, U, V> Function<Pair<T, U>, LiveData<V>> split(
+            @NonNull BiFunction<T, U, LiveData<V>> function) {
+        return (pair) -> {
+            if (pair == null) {
+                return function.apply(null, null);
+            } else {
+                return function.apply(pair.first, pair.second);
+            }
+        };
+    }
+
+    /**
      * Returns a LiveData that emits the result of {@code function} on the values of the two
      * parameter LiveDatas. If either parameter is uninitialized, the resulting LiveData is also
      * uninitialized.
@@ -482,7 +555,22 @@ public class LiveDataFunctions {
                 @NonNull LiveData<T> tLiveData,
                 @NonNull LiveData<U> uLiveData,
                 @NonNull BiFunction<T, U, R> function) {
+            this(tLiveData, uLiveData, true, true, function);
+        }
+
+        BinaryOperation(
+                @NonNull LiveData<T> tLiveData,
+                @NonNull LiveData<U> uLiveData,
+                boolean requireTSet,
+                boolean requireUSet,
+                @NonNull BiFunction<T, U, R> function) {
             this.mFunction = function;
+            if (!requireTSet) {
+                mTSet = true;
+            }
+            if (!requireUSet) {
+                mUSet = true;
+            }
             if (tLiveData == uLiveData) {
                 // Only add the source once and only update once when it changes.
                 addSource(
