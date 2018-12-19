@@ -97,6 +97,17 @@ public class PlaybackModel {
             }
             PlaybackModel.this.notify(PlaybackObserver::onMetadataChanged);
         }
+
+        @Override
+        public void onSessionDestroyed() {
+            if (Log.isLoggable(TAG, Log.INFO)) {
+                Log.d(TAG, "onSessionDestroyed");
+            }
+            if (mMediaController != null) {
+                mMediaController.unregisterCallback(mCallback);
+                mMediaController = null;
+            }
+        }
     };
 
     /**
