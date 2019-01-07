@@ -35,7 +35,8 @@ LOCAL_STATIC_ANDROID_LIBRARIES += \
     androidx.mediarouter_mediarouter \
     androidx-constraintlayout_constraintlayout \
     car-apps-common \
-    car-arch-common
+    car-arch-common \
+    car-theme-lib
 
 LOCAL_STATIC_JAVA_LIBRARIES += \
     car-media-common-glide-target \
@@ -81,3 +82,7 @@ LOCAL_JETIFIER_ENABLED := true
 LOCAL_UNINSTALLABLE_MODULE := true
 
 include $(BUILD_PREBUILT)
+
+ifeq (,$(ONE_SHOT_MAKEFILE))
+    include $(call all-makefiles-under,$(LOCAL_PATH))
+endif
