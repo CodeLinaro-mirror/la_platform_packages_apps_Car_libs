@@ -20,7 +20,7 @@ package com.android.car.media.common;
  * Holds constants used when dealing with MediaBrowserServices that support the
  * content style API for media.
  */
-public final class ContentStyleMediaConstants {
+public final class MediaConstants {
 
     /** Declares that ContentStyle is supported */
     public static final String CONTENT_STYLE_SUPPORTED =
@@ -32,6 +32,21 @@ public final class ContentStyleMediaConstants {
      */
     public static final String CONTENT_STYLE_PLAYABLE_HINT =
             "android.auto.media.CONTENT_STYLE_PLAYABLE_HINT";
+
+    /**
+     * Bundle extra indicating that media app supports MediaBrowserCompat.onSearch
+     */
+    public static final String MEDIA_SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED";
+
+    /**
+     * Bundle extra indicating that media app supports MediaBrowserCompat.onSearch for pre-release
+     * versions.
+     *
+     * @deprecated this flag has been replaced by {@link #MEDIA_SEARCH_SUPPORTED}
+     */
+    @Deprecated
+    public static final String MEDIA_SEARCH_SUPPORTED_PRERELEASE =
+            "android.auto.media.SEARCH_SUPPORTED";
 
     /**
      * Bundle extra indicating the presentation hint for browsable media items. See {@link
@@ -51,4 +66,16 @@ public final class ContentStyleMediaConstants {
      * hints the corresponding items should be presented as grids.
      */
     public static final int CONTENT_STYLE_GRID_ITEM_HINT_VALUE = 2;
+
+    /**
+     * These constants are from
+     * @see <a href=https://developer.android.com/training/auto/audio/#required-actions></a>
+     */
+    public static final String SLOT_RESERVATION_SKIP_TO_NEXT =
+            "com.google.android.gms.car.media.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_NEXT";
+    public static final String SLOT_RESERVATION_SKIP_TO_PREV =
+            "com.google.android.gms.car.media.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_PREVIOUS";
+    public static final String SLOT_RESERVATION_QUEUE =
+            "com.google.android.gms.car.media.ALWAYS_RESERVE_SPACE_FOR.ACTION_QUEUE";
+
 }
