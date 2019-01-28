@@ -16,14 +16,46 @@
 
 package com.android.car.media.common;
 
+import android.net.Uri;
+
 /**
  * Holds constants used when dealing with MediaBrowserServices that support the
  * content style API for media.
  */
 public final class MediaConstants {
+    /**
+     * Bundle extra holding the Pending Intent to launch to let users resolve the current error.
+     * See {@link #ERROR_RESOLUTION_ACTION_LABEL} for more details.
+     */
+    public static final String ERROR_RESOLUTION_ACTION_INTENT =
+            "android.media.extras.ERROR_RESOLUTION_ACTION_INTENT";
+
+    /**
+     * Bundle extra indicating the messaged displayed to users describing an error state.
+     * Used to provide more information for {@link #ERROR_RESOLUTION_ACTION_LABEL}.
+     */
+    public static final String ERROR_RESOLUTION_ACTION_MESSAGE =
+            "android.media.extras.ERROR_RESOLUTION_ACTION_MESSAGE";
+
+    /**
+     * Bundle extra indicating the label of the button users can tap to resolve an error state.
+     * A more detailed explanation should be provided to the user via
+     * {@link PlaybackStateCompat.Builder#setErrorMessage}.
+     */
+    public static final String ERROR_RESOLUTION_ACTION_LABEL =
+            "android.media.extras.ERROR_RESOLUTION_ACTION_LABEL";
 
     /** Declares that ContentStyle is supported */
     public static final String CONTENT_STYLE_SUPPORTED =
+            "android.media.browse.CONTENT_STYLE_SUPPORTED";
+
+    /**
+     * Declares that ContentStyle is supported
+     *
+     * @deprecated this flag has been replaced by {@link #CONTENT_STYLE_SUPPORTED}
+     */
+    @Deprecated
+    public static final String CONTENT_STYLE_SUPPORTED_PRERELEASE =
             "android.auto.media.CONTENT_STYLE_SUPPORTED";
 
     /**
@@ -31,7 +63,34 @@ public final class MediaConstants {
      * #CONTENT_STYLE_LIST_ITEM_HINT_VALUE} or {@link #CONTENT_STYLE_GRID_ITEM_HINT_VALUE}
      */
     public static final String CONTENT_STYLE_PLAYABLE_HINT =
+            "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT";
+
+    /**
+     * Bundle extra indicating the presentation hint for playable media items. See {@link
+     * #CONTENT_STYLE_LIST_ITEM_HINT_VALUE} or {@link #CONTENT_STYLE_GRID_ITEM_HINT_VALUE}
+     *
+     * @deprecated this flag has been replaced by {@link #CONTENT_STYLE_PLAYABLE_HINT}
+     */
+    @Deprecated
+    public static final String CONTENT_STYLE_PLAYABLE_HINT_PRERELEASE =
             "android.auto.media.CONTENT_STYLE_PLAYABLE_HINT";
+
+    /**
+     * Bundle extra indicating the presentation hint for browsable media items. See {@link
+     * #CONTENT_STYLE_LIST_ITEM_HINT_VALUE} or {@link #CONTENT_STYLE_GRID_ITEM_HINT_VALUE}
+     */
+    public static final String CONTENT_STYLE_BROWSABLE_HINT =
+            "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT";
+
+    /**
+     * Bundle extra indicating the presentation hint for browsable media items. See {@link
+     * #CONTENT_STYLE_LIST_ITEM_HINT_VALUE} or {@link #CONTENT_STYLE_GRID_ITEM_HINT_VALUE}
+     *
+     * @deprecated this flag has been replaced by {@link #CONTENT_STYLE_BROWSABLE_HINT}
+     */
+    @Deprecated
+    public static final String CONTENT_STYLE_BROWSABLE_HINT_PRERELEASE =
+            "android.auto.media.CONTENT_STYLE_BROWSABLE_HINT";
 
     /**
      * Bundle extra indicating that media app supports MediaBrowserCompat.onSearch
@@ -48,12 +107,18 @@ public final class MediaConstants {
     public static final String MEDIA_SEARCH_SUPPORTED_PRERELEASE =
             "android.auto.media.SEARCH_SUPPORTED";
 
+    /** Bundle extra indicating the media item belongs to a group with the given title. */
+    public static final String CONTENT_STYLE_GROUP_TITLE_HINT =
+            "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT";
+
     /**
-     * Bundle extra indicating the presentation hint for browsable media items. See {@link
-     * #CONTENT_STYLE_LIST_ITEM_HINT_VALUE} or {@link #CONTENT_STYLE_GRID_ITEM_HINT_VALUE}
+     * Bundle extra indicating the media item belongs to a group with the given title.
+     *
+     * @deprecated this flag has been replaced by {@link #CONTENT_STYLE_GROUP_TITLE_HINT}
      */
-    public static final String CONTENT_STYLE_BROWSABLE_HINT =
-            "android.auto.media.CONTENT_STYLE_BROWSABLE_HINT";
+    @Deprecated
+    public static final String CONTENT_STYLE_GROUP_TITLE_HINT_PRERELEASE =
+            "android.auto.media.CONTENT_STYLE_GROUP_TITLE_HINT";
 
     /**
      * Value for {@link #CONTENT_STYLE_PLAYABLE_HINT} and {@link #CONTENT_STYLE_BROWSABLE_HINT} that
@@ -78,4 +143,11 @@ public final class MediaConstants {
     public static final String SLOT_RESERVATION_QUEUE =
             "com.google.android.gms.car.media.ALWAYS_RESERVE_SPACE_FOR.ACTION_QUEUE";
 
+    /**
+     * Constants for MediaSourceContentProvider
+     */
+    public static final String AUTHORITY_MEDIA_SOURCE = "com.android.car.media.provider";
+    public static final Uri URI_MEDIA_SOURCE =
+            Uri.parse("content://com.android.car.media.provider/media_source");
+    public static final String KEY_PACKAGE_NAME = "package_name";
 }
