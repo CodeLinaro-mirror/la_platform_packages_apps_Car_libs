@@ -16,21 +16,18 @@
 
 package com.android.car.media.common.source;
 
-import static androidx.lifecycle.Transformations.map;
-import static androidx.lifecycle.Transformations.switchMap;
-
-import static com.android.car.arch.common.LiveDataFunctions.coalesceNull;
-import static com.android.car.arch.common.LiveDataFunctions.combine;
+import static com.android.car.apps.common.util.CarAppsDebugUtils.idHash;
 import static com.android.car.arch.common.LiveDataFunctions.dataOf;
-import static com.android.car.arch.common.LiveDataFunctions.mapNonNull;
-import static com.android.car.arch.common.LiveDataFunctions.nullLiveData;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
-import android.annotation.UiThread;
 import android.app.Application;
 import android.content.ComponentName;
+import android.content.ContentValues;
+import android.database.ContentObserver;
+import android.database.Cursor;
 import android.media.session.MediaController;
+import android.os.Handler;
 import android.os.RemoteException;
 import android.support.v4.media.MediaBrowserCompat;
 import android.support.v4.media.session.MediaControllerCompat;
@@ -38,62 +35,49 @@ import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
 
 import androidx.annotation.VisibleForTesting;
-import androidx.arch.core.util.Function;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.android.car.media.common.source.MediaBrowserConnector.ConnectionState;
-import com.android.car.media.common.source.MediaBrowserConnector.MediaBrowserState;
+import com.android.car.media.common.MediaConstants;
 
-import java.util.List;
 import java.util.Objects;
-import java.util.function.BiFunction;
 
 /**
- * Contains observable data needed for displaying playback and browse UI
+ * Contains observable data needed for displaying playback and browse UI.
+ * MediaSourceViewModel is a singleton tied to the application to provide a single source of truth.
  */
 public class MediaSourceViewModel extends AndroidViewModel {
     private static final String TAG = "MediaSourceViewModel";
 
-    private final InputFactory mInputFactory;
+    private static MediaSourceViewModel sInstance;
 
-    private final LiveData<List<MediaSource>> mMediaSources;
-
-    private final LiveData<Boolean> mHasMediaSources;
-
-    private final MutableLiveData<MediaSource> mSelectedMediaSource = dataOf(null);
-
-    private final LiveData<MediaSource> mActiveMediaSource;
-
-    private final LiveData<MediaBrowserCompat> mConnectedMediaBrowser;
-
-    // Media controller for selected media source.
-    private final LiveData<MediaControllerCompat> mMediaController;
-
-    // Media controller for active media source, may not be the same as selected media source.
-    private final LiveData<MediaControllerCompat> mTopActiveMediaController;
-
-    private final LiveData<Boolean> mIsCurrentMediaSourcePlaying;
+    // Primary media source.
+    private final MutableLiveData<MediaSource> mPrimaryMediaSource = dataOf(null);
+    // Connected browser for the primary media source.
+    private final MutableLiveData<MediaBrowserCompat> mConnectedMediaBrowser = dataOf(null);
+    // Media controller for the connected browser.
+    private final MutableLiveData<MediaControllerCompat> mMediaController = dataOf(null);
 
     /**
      * Factory for creating dependencies. Can be swapped out for testing.
      */
     @VisibleForTesting
     interface InputFactory {
-        LiveData<List<MediaSource>> createMediaSources();
-
-        /** For direct access to the list of media apps while the live data isn't active. */
-        @NonNull List<MediaSource> getMediaSources();
-
-        LiveData<MediaBrowserState> createMediaBrowserConnector(
-                @NonNull ComponentName browseService);
-
-        ActiveMediaSelector createActiveMediaSelector();
-
-        LiveData<List<MediaControllerCompat>> createActiveMediaControllerData();
+        MediaBrowserConnector createMediaBrowserConnector(@NonNull Application application,
+                @NonNull MediaBrowserConnector.Callback connectedBrowserCallback);
 
         MediaControllerCompat getControllerForSession(@Nullable MediaSessionCompat.Token session);
+
+        MediaSource getSelectedSourceFromContentProvider();
+    }
+
+    /** Returns the MediaSourceViewModel singleton tied to the application. */
+    public static MediaSourceViewModel get(@NonNull Application application) {
+        if (sInstance == null) {
+            sInstance = new MediaSourceViewModel(application);
+        }
+        return sInstance;
     }
 
     /**
@@ -101,33 +85,13 @@ public class MediaSourceViewModel extends AndroidViewModel {
      *
      * @see AndroidViewModel
      */
-    public MediaSourceViewModel(@NonNull Application application) {
+    private MediaSourceViewModel(@NonNull Application application) {
         this(application, new InputFactory() {
-
             @Override
-            public LiveData<List<MediaSource>> createMediaSources() {
-                return new MediaSourcesLiveData(application);
-            }
-
-            @Override
-            public List<MediaSource> getMediaSources() {
-                return MediaSourcesLiveData.getMediaSources(application);
-            }
-
-            @Override
-            public LiveData<MediaBrowserState> createMediaBrowserConnector(
-                    @NonNull ComponentName browseService) {
-                return new MediaBrowserConnector(application, browseService);
-            }
-
-            @Override
-            public LiveData<List<MediaControllerCompat>> createActiveMediaControllerData() {
-                return new ActiveMediaControllersLiveData(application);
-            }
-
-            @Override
-            public ActiveMediaSelector createActiveMediaSelector() {
-                return new ActiveMediaSelector(application);
+            public MediaBrowserConnector createMediaBrowserConnector(
+                    @NonNull Application application,
+                    @NonNull MediaBrowserConnector.Callback connectedBrowserCallback) {
+                return new MediaBrowserConnector(application, connectedBrowserCallback);
             }
 
             @Override
@@ -141,109 +105,97 @@ public class MediaSourceViewModel extends AndroidViewModel {
                     return null;
                 }
             }
+
+            @Override
+            public MediaSource getSelectedSourceFromContentProvider() {
+                Cursor cursor = application.getContentResolver().query(
+                        MediaConstants.URI_MEDIA_SOURCE, null, null, null);
+                try {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        return new MediaSource(application, cursor.getString(0));
+                    }
+                    return null;
+                } finally {
+                    if (cursor != null) {
+                        cursor.close();
+                    }
+                }
+            }
         });
     }
+
+    private final InputFactory mInputFactory;
+    private final MediaBrowserConnector mBrowserConnector;
+    private final MediaBrowserConnector.Callback mConnectedBrowserCallback;
 
     @VisibleForTesting
     MediaSourceViewModel(@NonNull Application application, @NonNull InputFactory inputFactory) {
         super(application);
+
         mInputFactory = inputFactory;
 
-        LiveData<List<MediaControllerCompat>> activeMediaControllers =
-                inputFactory.createActiveMediaControllerData();
-        ActiveMediaSelector mediaSelector = inputFactory.createActiveMediaSelector();
-        mTopActiveMediaController = map(activeMediaControllers,
-                new LoopbackFunction<>(mediaSelector::getTopMostMediaController));
+        mConnectedBrowserCallback = browser -> {
+            mConnectedMediaBrowser.setValue(browser);
+            if (browser != null) {
+                if (!browser.isConnected()) {
+                    Log.e(TAG, "Browser is NOT connected !! "
+                            + mPrimaryMediaSource.getValue().getPackageName() + idHash(browser));
+                    mMediaController.setValue(null);
+                } else {
+                    mMediaController.setValue(mInputFactory.getControllerForSession(
+                            browser.getSessionToken()));
+                }
+            } else {
+                mMediaController.setValue(null);
+            }
+        };
+        mBrowserConnector = inputFactory.createMediaBrowserConnector(application,
+                mConnectedBrowserCallback);
 
-        mMediaSources = inputFactory.createMediaSources();
-        mHasMediaSources = map(mMediaSources, sources -> sources != null && !sources.isEmpty());
+        updateModelState();
+        application.getContentResolver().registerContentObserver(MediaConstants.URI_MEDIA_SOURCE,
+                false, mMediaSourceObserver);
 
-        mActiveMediaSource = mapNonNull(getTopActiveMediaController(),
-                controller -> new MediaSource(application, controller.getPackageName()));
-
-        // If the selected MediaSource is null, use the active MediaSource if available.
-        LiveData<MediaSource> selectedSource =
-                coalesceNull(mSelectedMediaSource, mActiveMediaSource);
-
-        LiveData<MediaBrowserState> mediaBrowserState = switchMap(selectedSource,
-                (mediaSource) -> {
-                    if (mediaSource == null) {
-                        return nullLiveData();
-                    }
-                    ComponentName browseService = mediaSource.getBrowseServiceComponentName();
-                    if (browseService == null) {
-                        return nullLiveData();
-                    }
-                    return inputFactory.createMediaBrowserConnector(browseService);
-                });
-        mConnectedMediaBrowser = map(mediaBrowserState,
-                state -> state != null && (state.mConnectionState == ConnectionState.CONNECTED)
-                        ? state.mMediaBrowser : null);
-
-        LiveData<MediaControllerCompat> controllerFromActiveList =
-                combine(activeMediaControllers, selectedSource,
-                        mediaSelector::getControllerForSource);
-        LiveData<MediaControllerCompat> controllerFromMediaBrowser =
-                mapNonNull(mConnectedMediaBrowser,
-                        browser -> inputFactory.getControllerForSession(browser.getSessionToken()));
-        // Prefer fetching MediaController from MediaSessionManager's active controller
-        // list. Otherwise use controller from MediaBrowser (which requires connecting to it).
-        mMediaController = coalesceNull(controllerFromActiveList, controllerFromMediaBrowser);
-
-        mIsCurrentMediaSourcePlaying = combine(mTopActiveMediaController, selectedSource,
-                (mediaController, mediaSource) ->
-                        mediaController != null && mediaSource != null
-                                && Objects.equals(mediaController.getPackageName(),
-                                mediaSource.getPackageName()));
     }
 
-    /**
-     * Returns a live list of all MediaSources that can be selected for playback
-     */
-    @NonNull
-    public LiveData<List<MediaSource>> getMediaSources() {
-        return mMediaSources;
+    private final ContentObserver mMediaSourceObserver = new ContentObserver(new Handler()) {
+        @Override
+        public void onChange(boolean selfChange) {
+            updateModelState();
+        }
+    };
+
+    @VisibleForTesting
+    ContentObserver getMediaSourceObserver() {
+        return mMediaSourceObserver;
     }
 
-    @NonNull
-    public List<MediaSource> getMediaSourcesList() {
-        return mInputFactory.getMediaSources();
-    }
-
-    /**
-     * Returns a LiveData that emits whether there are any media sources that can be selected for
-     * playback
-     */
-    public LiveData<Boolean> hasMediaSources() {
-        return mHasMediaSources;
+    @VisibleForTesting
+    MediaBrowserConnector.Callback getConnectedBrowserCallback() {
+        return mConnectedBrowserCallback;
     }
 
     /**
      * Returns a LiveData that emits the MediaSource that is to be browsed or displayed.
      */
-    public LiveData<MediaSource> getSelectedMediaSource() {
-        return mSelectedMediaSource;
-    }
-
-    /** Returns a LiveData that emits the active MediaSource. */
-    public LiveData<MediaSource> getActiveMediaSource() {
-        return mActiveMediaSource;
+    public LiveData<MediaSource> getPrimaryMediaSource() {
+        return mPrimaryMediaSource;
     }
 
     /**
-     * Set the MediaSource that is to be browsed or displayed. If a browse service is available, a
-     * connection may be made and provided through {@link #getConnectedMediaBrowser()}.
+     * Updates the primary media source, and notifies content provider of new source
      */
-    @UiThread
-    public void setSelectedMediaSource(@Nullable MediaSource mediaSource) {
-        mSelectedMediaSource.setValue(mediaSource);
+    public void setPrimaryMediaSource(MediaSource mediaSource) {
+        ContentValues values = new ContentValues();
+        values.put(MediaConstants.KEY_PACKAGE_NAME, mediaSource.getPackageName());
+        getApplication().getContentResolver().update(
+                MediaConstants.URI_MEDIA_SOURCE, values, null, null);
     }
 
     /**
      * Returns a LiveData that emits the currently connected MediaBrowser. Emits {@code null} if no
      * MediaSource is set, if the MediaSource does not support browsing, or if the MediaBrowser is
-     * not connected. Observing the LiveData will attempt to connect to a media browse session if
-     * possible.
+     * not connected.
      */
     public LiveData<MediaBrowserCompat> getConnectedMediaBrowser() {
         return mConnectedMediaBrowser;
@@ -258,34 +210,30 @@ public class MediaSourceViewModel extends AndroidViewModel {
         return mMediaController;
     }
 
-    /**
-     * Returns a LiveData that emits a {@link MediaController} for the primary active media source.
-     * Note that this may not be from the selected media source.
-     */
-    public LiveData<MediaControllerCompat> getTopActiveMediaController() {
-        return mTopActiveMediaController;
-    }
-
-    /**
-     * Emits {@code true} iff the selected media source is the active media source
-     */
-    public LiveData<Boolean> isCurrentMediaSourcePlaying() {
-        return mIsCurrentMediaSourcePlaying;
-    }
-
-    private static class LoopbackFunction<P, V> implements Function<P, V> {
-
-        private final BiFunction<P, V, V> mFunction;
-        private V mLastValue;
-
-        private LoopbackFunction(BiFunction<P, V, V> function) {
-            mFunction = function;
+    private void updateModelState() {
+        MediaSource oldMediaSource = mPrimaryMediaSource.getValue();
+        MediaSource newMediaSource = mInputFactory.getSelectedSourceFromContentProvider();
+        if (Objects.equals(oldMediaSource, newMediaSource)) {
+            return;
         }
 
-        @Override
-        public V apply(P param) {
-            mLastValue = mFunction.apply(param, mLastValue);
-            return mLastValue;
+        // Reset dependent values to avoid propagating inconsistencies.
+        mMediaController.setValue(null);
+        mConnectedMediaBrowser.setValue(null);
+        mBrowserConnector.connectTo(null);
+
+        // Broadcast the new source
+        mPrimaryMediaSource.setValue(newMediaSource);
+
+        // Recompute dependent values
+        if (newMediaSource == null) {
+            return;
         }
+
+        ComponentName browseService = newMediaSource.getBrowseServiceComponentName();
+        if (browseService == null) {
+            Log.e(TAG, "No browseService for source: " + newMediaSource.getPackageName());
+        }
+        mBrowserConnector.connectTo(browseService);
     }
 }

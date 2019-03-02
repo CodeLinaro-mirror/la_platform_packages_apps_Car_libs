@@ -169,7 +169,14 @@ public class MediaSource {
      * Returns {@code true} iff this media source should not be templatized.
      */
     public boolean isCustom() {
-        return CUSTOM_MEDIA_SOURCES.contains(mPackageName);
+        return isCustom(mPackageName);
+    }
+
+    /**
+     * Returns {@code true} iff the provided media package should not be templatized.
+     */
+    public static boolean isCustom(String packageName) {
+        return CUSTOM_MEDIA_SOURCES.contains(packageName);
     }
 
     /**
@@ -239,5 +246,11 @@ public class MediaSource {
     @NonNull
     public String toString() {
         return getPackageName();
+    }
+
+    /** Returns the package name of the given source, or null. */
+    @Nullable
+    public static String getPackageName(@Nullable MediaSource source) {
+        return (source != null) ? source.getPackageName() : null;
     }
 }
