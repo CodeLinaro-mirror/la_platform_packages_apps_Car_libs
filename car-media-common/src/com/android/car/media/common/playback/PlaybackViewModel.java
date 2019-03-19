@@ -133,7 +133,6 @@ public class PlaybackViewModel extends AndroidViewModel {
                     state -> state == null ? dataOf(0L)
                             : new ProgressLiveData(state.mState, state.getMaxProgress()));
 
-
     private PlaybackViewModel(Application application) {
         this(application, MediaSourceViewModel.get(application).getMediaController());
     }
@@ -298,7 +297,7 @@ public class PlaybackViewModel extends AndroidViewModel {
         }
 
         private void updatePlaybackStatus() {
-            if (mMediaController != null && mMediaMetadata != null && mPlaybackState != null) {
+            if (mMediaController != null && mPlaybackState != null) {
                 mPlaybackStateWrapper.setValue(
                         new PlaybackStateWrapper(mMediaController, mMediaMetadata,
                                 mPlaybackState));
@@ -312,11 +311,12 @@ public class PlaybackViewModel extends AndroidViewModel {
     public static final class PlaybackStateWrapper {
 
         private final MediaControllerCompat mMediaController;
+        @Nullable
         private final MediaMetadataCompat mMetadata;
         private final PlaybackStateCompat mState;
 
         PlaybackStateWrapper(@NonNull MediaControllerCompat mediaController,
-                @NonNull MediaMetadataCompat metadata, @NonNull PlaybackStateCompat state) {
+                @Nullable MediaMetadataCompat metadata, @NonNull PlaybackStateCompat state) {
             mMediaController = mediaController;
             mMetadata = metadata;
             mState = state;
@@ -361,7 +361,8 @@ public class PlaybackViewModel extends AndroidViewModel {
          * duration can be obtained by calling {@link #getProgress()}.
          */
         public long getMaxProgress() {
-            return mMetadata.getLong(MediaMetadataCompat.METADATA_KEY_DURATION);
+            return mMetadata == null ? 0 :
+                    mMetadata.getLong(MediaMetadataCompat.METADATA_KEY_DURATION);
         }
 
         /** Returns whether the current media source is playing a media item. */
@@ -377,6 +378,13 @@ public class PlaybackViewModel extends AndroidViewModel {
         /** Returns whether the media source supports skipping to the previous item. */
         public boolean isSkipPreviousEnabled() {
             return (mState.getActions() & PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS) != 0;
+        }
+
+        /**
+         * Returns whether the media source supports seeking to a new location in the media stream.
+         */
+        public boolean isSeekToEnabled() {
+            return (mState.getActions() & PlaybackStateCompat.ACTION_SEEK_TO) != 0;
         }
 
         /** Returns whether the media source requires reserved space for the skip to next action. */
@@ -460,8 +468,12 @@ public class PlaybackViewModel extends AndroidViewModel {
             int ratingType = mMediaController.getRatingType();
             if (ratingType != RatingCompat.RATING_HEART) return null;
 
-            RatingCompat rating = mMetadata.getRating(MediaMetadataCompat.METADATA_KEY_USER_RATING);
-            boolean hasHeart = rating != null && rating.hasHeart();
+            boolean hasHeart = false;
+            if (mMetadata != null) {
+                RatingCompat rating = mMetadata.getRating(
+                        MediaMetadataCompat.METADATA_KEY_USER_RATING);
+                hasHeart = rating != null && rating.hasHeart();
+            }
 
             int iconResource = hasHeart ? R.drawable.ic_star_filled : R.drawable.ic_star_empty;
             Bundle extras = new Bundle();
@@ -477,7 +489,7 @@ public class PlaybackViewModel extends AndroidViewModel {
      */
     // TODO(arnaudberry) does this wrapping make sense since we're still null checking the wrapper?
     // Should we call action methods on the model class instead ?
-    public static class PlaybackController {
+    public class PlaybackController {
         private final MediaControllerCompat mMediaController;
 
         private PlaybackController(@Nullable MediaControllerCompat mediaController) {
@@ -526,6 +538,23 @@ public class PlaybackViewModel extends AndroidViewModel {
         public void stop() {
             if (mMediaController != null) {
                 mMediaController.getTransportControls().stop();
+            }
+        }
+
+        /**
+         * Moves to a new location in the media stream
+         *
+         * @param pos Position to move to, in milliseconds.
+         */
+        public void seekTo(long pos) {
+            if (mMediaController != null) {
+                PlaybackStateCompat oldState = mMediaController.getPlaybackState();
+                PlaybackStateCompat newState = new PlaybackStateCompat.Builder(oldState)
+                        .setState(oldState.getState(), pos, oldState.getPlaybackSpeed())
+                        .build();
+                mMediaControllerCallback.onPlaybackStateChanged(newState);
+
+                mMediaController.getTransportControls().seekTo(pos);
             }
         }
 
