@@ -52,13 +52,16 @@ public class CarAssistUtils {
     public static final String TAG = "CarAssistUtils";
     private static final List<Integer> REQUIRED_SEMANTIC_ACTIONS = Collections.unmodifiableList(
             Arrays.asList(
-                    SEMANTIC_ACTION_REPLY,
                     SEMANTIC_ACTION_MARK_AS_READ
             )
     );
 
-    // Currently, all supported semantic actions are required.
-    private static final List<Integer> SUPPORTED_SEMANTIC_ACTIONS = REQUIRED_SEMANTIC_ACTIONS;
+    private static final List<Integer> SUPPORTED_SEMANTIC_ACTIONS = Collections.unmodifiableList(
+            Arrays.asList(
+                    SEMANTIC_ACTION_MARK_AS_READ,
+                    SEMANTIC_ACTION_REPLY
+            )
+    );
 
     private final TextToSpeechHelper.Listener mListener = new TextToSpeechHelper.Listener() {
         @Override
@@ -103,11 +106,21 @@ public class CarAssistUtils {
     public boolean assistantIsNotificationListener() {
         final String activeComponent = mAssistUtils.getActiveServiceComponentName()
                 .flattenToString();
+        int slashIndex = activeComponent.indexOf("/");
+        final String activePackage = activeComponent.substring(0, slashIndex);
+
         final String listeners = Settings.Secure.getString(mContext.getContentResolver(),
                 Settings.Secure.ENABLED_NOTIFICATION_LISTENERS);
 
-        return listeners != null
-                && Arrays.asList(listeners.split(":")).contains(activeComponent);
+        if (listeners != null) {
+            for (String listener : Arrays.asList(listeners.split(":"))) {
+                if (listener.contains(activePackage)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
