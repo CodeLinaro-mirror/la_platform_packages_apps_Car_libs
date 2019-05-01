@@ -56,4 +56,20 @@
     <item name="letter_spacing_body2" format="float" type="dimen">0.0</item>
     <item name="letter_spacing_body3" format="float" type="dimen">0.0</item>
 
+    <!-- Default Scroll Bar for PagedRecyclerView -->
+    <dimen name="car_scroll_bar_button_size">@*android:dimen/car_touch_target_size</dimen>
+    <dimen name="car_scroll_bar_thumb_width">@*android:dimen/car_seekbar_height</dimen>
+    <dimen name="car_scroll_bar_separator_margin">@*android:dimen/car_padding_2</dimen>
+    <dimen name="car_scroll_bar_margin">@*android:dimen/car_margin</dimen>
+    <item name="button_disabled_alpha" format="float" type="dimen">0.2</item>
+    <item name="scroller_milliseconds_per_inch" format="float" type="dimen">150</item>
+    <item name="scroller_deceleration_time_divisor" format="float" type="dimen">0.45</item>
+    <item name="scroller_interpolator_factor" format="float" type="dimen">1.8</item>
+
+    <!-- Scale factor for the background image -->
+    <dimen name="background_image_scale" format="float">1</dimen>
+    <!-- Blurring radius used to blur background images -->
+    <item name="background_image_blur_radius" format="float" type="dimen">25</item>
+    <!-- Scale to apply to images before blurring them to create the playback background -->
+    <item name="background_image_blur_scale" format="float" type="dimen">.5</item>
 </resources>
