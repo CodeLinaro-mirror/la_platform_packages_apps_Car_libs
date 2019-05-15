@@ -19,15 +19,8 @@
     xmlns:android="http://schemas.android.com/apk/res/android">
     <ImageView
         android:id="@id/car_tab_item_icon"
-        android:layout_width="@dimen/car_tab_icon_size"
-        android:layout_height="@dimen/car_tab_icon_size"
-        android:scaleType="fitCenter"
-        android:tint="@color/car_tab_item_selector"
-        android:tintMode="src_in"/>
+        style="@style/CarTabItemIcon"/>
     <TextView
         android:id="@id/car_tab_item_text"
-        android:singleLine="true"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
         style="@style/CarTabItemText"/>
 </merge>
