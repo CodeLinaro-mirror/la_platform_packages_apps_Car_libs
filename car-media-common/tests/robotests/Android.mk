@@ -1,7 +1,7 @@
 LOCAL_PATH := $(call my-dir)
 
 ############################################################
-# CarArchCommon app just for Robolectric test target.     #
+# CarMediaCommon app just for Robolectric test target.     #
 ############################################################
 include $(CLEAR_VARS)
 
