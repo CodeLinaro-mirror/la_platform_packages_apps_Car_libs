@@ -19,7 +19,7 @@
     <color name="album_art_scrim">#000000</color>
 
     <!-- app_switch_widget.xml -->
-    <color name="app_switch_widget_icon_tint">@*android:color/car_body1_light</color>
+    <color name="app_switch_widget_icon_tint">@color/primary_app_icon_color</color>
 
     <!-- App selection background -->
     <color name="app_selection_border">#40000000</color>
@@ -36,4 +36,12 @@
 
     <!-- Media source's color if not provided -->
     <color name="media_source_default_color">@android:color/background_dark</color>
+
+    <!-- Color used on the minimized progress bar background -->
+    <color name="minimized_progress_bar_background">#00000000</color>
+    <!-- Color used on the minimized progress bar -->
+    <color name="minimized_progress_bar_highlight">@color/media_source_default_color</color>
+
+    <!-- Color used on the fab spinner -->
+    <color name="fab_spinner_indeterminate_color">@color/media_source_default_color</color>
 </resources>
