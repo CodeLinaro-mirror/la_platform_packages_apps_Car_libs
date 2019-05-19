@@ -1,7 +1,7 @@
 LOCAL_PATH := $(call my-dir)
 
 ############################################################
-# CarArchCommon app just for Robolectric test target.     #
+# CarMediaCommon app just for Robolectric test target.     #
 ############################################################
 include $(CLEAR_VARS)
 
@@ -16,7 +16,6 @@ LOCAL_USE_AAPT2 := true
 LOCAL_PRIVILEGED_MODULE := true
 
 LOCAL_STATIC_ANDROID_LIBRARIES := \
-    androidx.car_car \
     car-arch-common \
     car-media-common
 

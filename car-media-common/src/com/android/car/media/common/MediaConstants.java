@@ -45,19 +45,6 @@ public final class MediaConstants {
     public static final String ERROR_RESOLUTION_ACTION_LABEL =
             "android.media.extras.ERROR_RESOLUTION_ACTION_LABEL";
 
-    /** Declares that ContentStyle is supported */
-    public static final String CONTENT_STYLE_SUPPORTED =
-            "android.media.browse.CONTENT_STYLE_SUPPORTED";
-
-    /**
-     * Declares that ContentStyle is supported
-     *
-     * @deprecated this flag has been replaced by {@link #CONTENT_STYLE_SUPPORTED}
-     */
-    @Deprecated
-    public static final String CONTENT_STYLE_SUPPORTED_PRERELEASE =
-            "android.auto.media.CONTENT_STYLE_SUPPORTED";
-
     /**
      * Bundle extra indicating the presentation hint for playable media items. See {@link
      * #CONTENT_STYLE_LIST_ITEM_HINT_VALUE} or {@link #CONTENT_STYLE_GRID_ITEM_HINT_VALUE}
@@ -160,8 +147,11 @@ public final class MediaConstants {
      */
     public static final String EXTRA_IS_EXPLICIT = "android.media.IS_EXPLICIT";
 
+    /** Bundle extra value indicating that an item should show the corresponding metadata */
+    public static long EXTRA_METADATA_ENABLED_VALUE = 1;
+
     /**
      * Bundle extra of type 'boolean' indicating than an item should show the 'downloaded' symbol.
      */
-    public static final String EXTRA_IS_DOWNLOADED = "android.media.extra.DOWNLOAD_STATUS";
+    public static final String EXTRA_DOWNLOAD_STATUS = "android.media.extra.DOWNLOAD_STATUS";
 }

@@ -19,8 +19,6 @@ package com.android.car.media.common.browse;
 import static androidx.lifecycle.Transformations.map;
 
 import static com.android.car.arch.common.LiveDataFunctions.dataOf;
-import static com.android.car.arch.common.LiveDataFunctions.emitsNull;
-import static com.android.car.arch.common.LiveDataFunctions.ifThenElse;
 import static com.android.car.arch.common.LiveDataFunctions.loadingSwitchMap;
 import static com.android.car.arch.common.LiveDataFunctions.pair;
 import static com.android.car.arch.common.LiveDataFunctions.split;
@@ -31,6 +29,7 @@ import android.annotation.UiThread;
 import android.app.Application;
 import android.os.Bundle;
 import android.support.v4.media.MediaBrowserCompat;
+import android.text.TextUtils;
 
 import androidx.annotation.RestrictTo;
 import androidx.lifecycle.AndroidViewModel;
@@ -61,7 +60,8 @@ public class MediaBrowserViewModelImpl extends AndroidViewModel implements
     private final LiveData<MediaBrowserCompat> mConnectedMediaBrowser =
             map(mMediaBrowserSwitch.asLiveData(), MediaBrowserViewModelImpl::requireConnected);
 
-    private final LiveData<FutureData<List<MediaItemMetadata>>> mCurrentMediaItems;
+    private final LiveData<FutureData<List<MediaItemMetadata>>> mSearchedMediaItems;
+    private final LiveData<FutureData<List<MediaItemMetadata>>> mBrowsedMediaItems;
 
     private final LiveData<BrowseState> mBrowseState;
 
@@ -76,24 +76,23 @@ public class MediaBrowserViewModelImpl extends AndroidViewModel implements
                     return mediaBrowser.getServiceComponent().getPackageName();
                 });
 
-        LiveData<FutureData<List<MediaItemMetadata>>> currentBrowseItems =
+        mBrowsedMediaItems =
                 loadingSwitchMap(pair(mConnectedMediaBrowser, mCurrentBrowseId),
                         split((mediaBrowser, browseId) ->
                                 mediaBrowser == null
                                         ? null
                                         : new BrowsedMediaItems(mediaBrowser, browseId)));
-        LiveData<FutureData<List<MediaItemMetadata>>> currentSearchItems =
+        mSearchedMediaItems =
                 loadingSwitchMap(pair(mConnectedMediaBrowser, mCurrentSearchQuery),
                         split((mediaBrowser, query) ->
-                                mediaBrowser == null
+                                (mediaBrowser == null || TextUtils.isEmpty(query))
                                         ? null
                                         : new SearchedMediaItems(mediaBrowser, query)));
-        mCurrentMediaItems = ifThenElse(emitsNull(mCurrentSearchQuery),
-                currentBrowseItems, currentSearchItems);
+
         mBrowseState = new MediatorLiveData<BrowseState>() {
             {
                 setValue(BrowseState.EMPTY);
-                addSource(mCurrentMediaItems, items -> update());
+                addSource(mBrowsedMediaItems, items -> update());
             }
 
             private void update() {
@@ -101,14 +100,14 @@ public class MediaBrowserViewModelImpl extends AndroidViewModel implements
             }
 
             private BrowseState getState() {
-                if (mCurrentMediaItems.getValue() == null) {
+                if (mBrowsedMediaItems.getValue() == null) {
                     // Uninitialized
                     return BrowseState.EMPTY;
                 }
-                if (mCurrentMediaItems.getValue().isLoading()) {
+                if (mBrowsedMediaItems.getValue().isLoading()) {
                     return BrowseState.LOADING;
                 }
-                List<MediaItemMetadata> items = mCurrentMediaItems.getValue().getData();
+                List<MediaItemMetadata> items = mBrowsedMediaItems.getValue().getData();
                 if (items == null) {
                     // Normally this could be null if it hasn't been initialized, but in that case
                     // isLoading would not be false, so this means it must have encountered an
@@ -174,26 +173,14 @@ public class MediaBrowserViewModelImpl extends AndroidViewModel implements
         return mBrowseState;
     }
 
-    /**
-     * Fetches the MediaItemMetadatas for the current browsed id, and the loading status of the
-     * fetch operation.
-     *
-     * This LiveData will never emit {@code null}. If the data is loading, the data component of the
-     * {@link FutureData} will be null
-     * A MediaSource must be selected and its MediaBrowser connected, otherwise the FutureData will
-     * always contain a {@code null} data value.
-     *
-     * Will emit browse results if provided search query is {@code null},
-     * and search query results otherwise.
-     *
-     * @return a LiveData that emits a FutureData that contains the loading status and the
-     * MediaItemMetadatas for the current search query or browsed id
-     * @see #setCurrentBrowseId(String)
-     * @see #search(String)
-     */
     @Override
     public LiveData<FutureData<List<MediaItemMetadata>>> getBrowsedMediaItems() {
-        return mCurrentMediaItems;
+        return mBrowsedMediaItems;
+    }
+
+    @Override
+    public LiveData<FutureData<List<MediaItemMetadata>>> getSearchedMediaItems() {
+        return mSearchedMediaItems;
     }
 
     @SuppressWarnings("deprecation")
@@ -212,27 +199,6 @@ public class MediaBrowserViewModelImpl extends AndroidViewModel implements
             }
             if (extras.containsKey(MediaConstants.MEDIA_SEARCH_SUPPORTED_PRERELEASE)) {
                 return extras.getBoolean(MediaConstants.MEDIA_SEARCH_SUPPORTED_PRERELEASE);
-            }
-            return false;
-        });
-    }
-
-    @SuppressWarnings("deprecation")
-    @Override
-    public LiveData<Boolean> contentStyleEnabled() {
-        return map(mConnectedMediaBrowser, mediaBrowserCompat -> {
-            if (mediaBrowserCompat == null) {
-                return false;
-            }
-            Bundle extras = mediaBrowserCompat.getExtras();
-            if (extras == null) {
-                return false;
-            }
-            if (extras.containsKey(MediaConstants.CONTENT_STYLE_SUPPORTED)) {
-                return extras.getBoolean(MediaConstants.CONTENT_STYLE_SUPPORTED);
-            }
-            if (extras.containsKey(MediaConstants.CONTENT_STYLE_SUPPORTED_PRERELEASE)) {
-                return extras.getBoolean(MediaConstants.CONTENT_STYLE_SUPPORTED_PRERELEASE);
             }
             return false;
         });
