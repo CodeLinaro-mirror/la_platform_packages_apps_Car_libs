@@ -70,25 +70,25 @@ public interface MediaBrowserViewModel {
      * A MediaSource must be selected and its MediaBrowser connected, otherwise the FutureData will
      * always contain a {@code null} data value.
      *
-     * Will emit browse results if provided search query is {@code null},
-     * and search query results otherwise.
-     *
      * @return a LiveData that emits a FutureData that contains the loading status and the
-     * MediaItemMetadatas for the current search query or browsed id
+     * MediaItemMetadatas for the current browsed id
      */
     LiveData<FutureData<List<MediaItemMetadata>>> getBrowsedMediaItems();
+
+    /**
+     * Fetches the MediaItemMetadatas for the current search query, and the loading status of the
+     * fetch operation.
+     *
+     * See {@link #getBrowsedMediaItems()}
+     */
+    LiveData<FutureData<List<MediaItemMetadata>>> getSearchedMediaItems();
+
 
     /**
      * Returns a LiveData that emits whether the media browser supports search. This wil never emit
      * {@code null}
      */
     LiveData<Boolean> supportsSearch();
-
-    /**
-     * Returns a LiveData that emits whether this media browser uses Android Auto specific
-     * content style extras.
-     */
-    LiveData<Boolean> contentStyleEnabled();
 
     /**
      * Gets the content style display type of browsable elements in this media browser, set at the

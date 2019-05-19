@@ -35,7 +35,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_begin="@dimen/appbar_height" />
+        app:layout_constraintGuide_begin="@dimen/appbar_first_row_height" />
 
     <com.android.car.media.common.MediaAppSelectorWidget
         android:id="@+id/app_switch_container"
@@ -46,19 +46,17 @@
         app:layout_constraintRight_toRightOf="parent"
         android:padding="@dimen/app_switch_widget_icon_padding"
         android:orientation="horizontal"
-        android:background="@drawable/app_item_background"
+        android:background="@drawable/appbar_view_icon_background"
         android:gravity="center" />
 
-    <androidx.car.widget.PagedListView
+    <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/apps_grid"
-        android:theme="@style/PagedListTheme"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="@dimen/appbar_height"
+        android:layout_marginTop="@dimen/appbar_first_row_height"
         android:clickable="true"
         android:focusable="true"
-        app:listContentTopOffset="@dimen/fragment_app_selection_list_top_offset"
-        app:showPagedListViewDivider="false" />
+        />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
 </FrameLayout>

@@ -13,20 +13,19 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 -->
-<androidx.cardview.widget.CardView
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/action_bar_wrapper"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    style="@style/ControlBar"
+    android:id="@+id/control_bar_wrapper"
     android:elevation="@dimen/control_bar_elevation"
-    app:cardCornerRadius="@dimen/car_radius_3"
-    app:cardBackgroundColor="@color/action_bar_background_color">
+    android:layout_gravity="center"
+    android:background="@color/control_bar_background_color">
 
     <LinearLayout
         android:id="@+id/rows_container"
         android:orientation="vertical"
         android:animateLayoutChanges="true"
+        android:layout_gravity="center"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
@@ -47,4 +46,4 @@ limitations under the License.
 
     </LinearLayout>
 
-</androidx.cardview.widget.CardView>
+</FrameLayout>
