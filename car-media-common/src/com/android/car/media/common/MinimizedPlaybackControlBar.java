@@ -16,10 +16,10 @@
 
 package com.android.car.media.common;
 
-import static com.android.car.arch.common.LiveDataFunctions.falseLiveData;
-
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.util.AttributeSet;
+import android.widget.ProgressBar;
 
 import androidx.annotation.NonNull;
 import androidx.lifecycle.LifecycleOwner;
@@ -37,6 +37,8 @@ public class MinimizedPlaybackControlBar extends MinimizedControlBar implements 
 
     private MediaButtonController mMediaButtonController;
     private MetadataController mMetadataController;
+    private ProgressBar mProgressBar;
+    private PlaybackViewModel mPlaybackViewModel;
 
     public MinimizedPlaybackControlBar(Context context) {
         this(context, null);
@@ -47,20 +49,47 @@ public class MinimizedPlaybackControlBar extends MinimizedControlBar implements 
     }
 
     public MinimizedPlaybackControlBar(Context context, AttributeSet attrs, int defStyleAttrs) {
-        super(context, attrs, defStyleAttrs);
+        super(context, attrs, defStyleAttrs, R.layout.minimized_playback_control_bar);
         init(context);
     }
 
     private void init(Context context) {
         mMediaButtonController = new MediaButtonController(context, this);
+        mProgressBar = findViewById(R.id.progress_bar);
     }
 
     @Override
     public void setModel(@NonNull PlaybackViewModel model, @NonNull LifecycleOwner owner) {
         mMediaButtonController.setModel(model, owner);
         mMetadataController = new MetadataController(owner, model,
-                falseLiveData(), mTitle, null, mSubtitle, null, null, null, null, mContentTile,
-                getContext().getResources().getDimensionPixelSize(
-                        R.dimen.minimized_control_bar_content_tile_size));
+                mTitle, mSubtitle, null, null, null, null, null, null,
+                mContentTile, getContext().getResources().getDimensionPixelSize(
+                R.dimen.minimized_control_bar_content_tile_size));
+
+        mPlaybackViewModel = model;
+        if (mProgressBar != null) {
+            boolean useMediaSourceColor =
+                    getContext().getResources().getBoolean(
+                            R.bool.use_media_source_color_for_minimized_progress_bar);
+            int defaultColor = getContext().getResources().getColor(
+                    R.color.minimized_progress_bar_highlight, null);
+            if (useMediaSourceColor) {
+                mPlaybackViewModel.getMediaSourceColors().observe(owner,
+                        sourceColors -> {
+                            int color = sourceColors != null ? sourceColors.getAccentColor(
+                                    defaultColor)
+                                    : defaultColor;
+                            mProgressBar.setProgressTintList(ColorStateList.valueOf(color));
+                        });
+            } else {
+                mProgressBar.setProgressTintList(ColorStateList.valueOf(defaultColor));
+            }
+
+            mPlaybackViewModel.getProgress().observe(owner,
+                    progress -> {
+                        mProgressBar.setProgress((int) progress.getProgress());
+                        mProgressBar.setMax((int) progress.getMaxProgress());
+                    });
+        }
     }
 }
