@@ -20,6 +20,7 @@ import android.annotation.DrawableRes;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -29,6 +30,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.os.SystemProperties;
 import android.support.v4.media.MediaBrowserCompat;
 import android.support.v4.media.MediaDescriptionCompat;
 import android.support.v4.media.MediaMetadataCompat;
@@ -57,9 +59,16 @@ import java.util.concurrent.CompletableFuture;
 public class MediaItemMetadata implements Parcelable {
     private static final String TAG = "MediaItemMetadata";
 
+    // STOPSHIP(arnaudberry) restore remote uri blocking.
+    // To block remote uris: adb shell setprop log.tag.MediaItemRemoteOK 0
+    private static final String ALLOW_REMOTE_URIS_KEY = "log.tag.MediaItemRemoteOK";
+
+    // To red tint bitmaps:  adb shell setprop log.tag.MediaItemFlagBitmaps 1
+    private static final String FLAG_BITMAPS_KEY = "log.tag.MediaItemFlagBitmaps";
+
     /** Can be used to tint the bitmaps in red so apps switch to content uris. */
     // STOPSHIP(arnaudberry) decide whether to keep this or not.
-    private static final int BITMAP_WARNING_COLOR = Color.argb(0.3f, 1.0f, 0f, 0f);
+    private static final int BITMAP_WARNING_COLOR = Color.argb(100, 255, 0, 0);
 
     @NonNull
     private final MediaDescriptionCompat mMediaDescription;
@@ -200,6 +209,30 @@ public class MediaItemMetadata implements Parcelable {
                 == MediaDescriptionCompat.STATUS_DOWNLOADED;
     }
 
+    private static boolean allowRemoteUris() {
+        return "1".equals(SystemProperties.get(ALLOW_REMOTE_URIS_KEY, "1"));
+    }
+
+    private static boolean flagBitmaps() {
+        return "1".equals(SystemProperties.get(FLAG_BITMAPS_KEY, "0"));
+    }
+
+    static Drawable getPlaceholderDrawable(Context context,
+            @NonNull MediaItemMetadata metadata) {
+        TypedArray placeholderImages = context.getResources().obtainTypedArray(
+                R.array.placeholder_images);
+        if (placeholderImages != null && placeholderImages.length() > 0) {
+            // Only the title is reliably populated in metadata, since the album/artist fields
+            // aren't set in the items retrieved from the browse service (only Title/Subtitle).
+            int titleHash = (metadata.getTitle() != null) ? metadata.getTitle().hashCode() : 0;
+            int random = Math.floorMod(titleHash, placeholderImages.length());
+            Drawable placeholder = placeholderImages.getDrawable(random);
+            placeholderImages.recycle();
+            return placeholder;
+        }
+        return context.getDrawable(R.drawable.ic_placeholder);
+    }
+
     /**
      * Updates the given {@link ImageView} with the album art of the given media item. This is an
      * asynchronous operation.
@@ -214,9 +247,10 @@ public class MediaItemMetadata implements Parcelable {
      * @param loadingIndicator a drawable resource that would be set into the {@link ImageView}
      *                         while the image is being downloaded, or 0 if no loading indicator
      *                         is required.
+     * @param showPlaceholder  whether to show an image placeholder when the image is null.
      */
     public static void updateImageView(Context context, @Nullable MediaItemMetadata metadata,
-            ImageView imageView, @DrawableRes int loadingIndicator) {
+            ImageView imageView, @DrawableRes int loadingIndicator, boolean showPlaceholder) {
         Glide.with(context).clear(imageView);
         imageView.clearColorFilter();
         if (metadata == null) {
@@ -228,7 +262,7 @@ public class MediaItemMetadata implements Parcelable {
         if (image != null) {
             imageView.setImageBitmap(image);
             imageView.setVisibility(View.VISIBLE);
-            if (BITMAP_WARNING_COLOR != 0) {
+            if (flagBitmaps() && BITMAP_WARNING_COLOR != 0) {
                 imageView.setColorFilter(BITMAP_WARNING_COLOR);
             }
             return;
@@ -243,7 +277,7 @@ public class MediaItemMetadata implements Parcelable {
                 } else {
                     Log.e(TAG, "Unable to load resource " + imageUri);
                 }
-            } else if (UriUtils.isContentUri(imageUri)) {
+            } else if (allowRemoteUris() || UriUtils.isContentUri(imageUri)) {
                 Glide.with(context)
                         .load(imageUri)
                         .apply(RequestOptions.placeholderOf(loadingIndicator))
@@ -255,8 +289,14 @@ public class MediaItemMetadata implements Parcelable {
             imageView.setVisibility(View.VISIBLE);
             return;
         }
-        imageView.setImageBitmap(null);
-        imageView.setVisibility(View.GONE);
+
+        if (showPlaceholder) {
+            imageView.setImageDrawable(getPlaceholderDrawable(context, metadata));
+            imageView.setVisibility(View.VISIBLE);
+        } else {
+            imageView.setImageBitmap(null);
+            imageView.setVisibility(View.GONE);
+        }
     }
 
     /**
@@ -277,7 +317,7 @@ public class MediaItemMetadata implements Parcelable {
             boolean fit) {
         Bitmap image = getAlbumArtBitmap();
         if (image != null) {
-            if (BITMAP_WARNING_COLOR != 0) {
+            if (flagBitmaps() && BITMAP_WARNING_COLOR != 0) {
                 Bitmap clone = Bitmap.createBitmap(image.getWidth(), image.getHeight(),
                         Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(clone);
@@ -305,7 +345,7 @@ public class MediaItemMetadata implements Parcelable {
                     Log.e(TAG, errorMessage);
                     return CompletableFuture.failedFuture(new Exception(errorMessage));
                 }
-            } else if (UriUtils.isContentUri(imageUri)) {
+            } else if (allowRemoteUris() || UriUtils.isContentUri(imageUri)) {
                 CompletableFuture<Bitmap> bitmapCompletableFuture = new CompletableFuture<>();
                 RequestBuilder<Bitmap> builder = Glide.with(context)
                         .asBitmap()
