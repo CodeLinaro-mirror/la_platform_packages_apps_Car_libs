@@ -16,16 +16,27 @@
 
 package com.android.car.assist.client;
 
+import android.annotation.Nullable;
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.Notification.MessagingStyle.Message;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Parcelable;
 import android.service.notification.StatusBarNotification;
+import android.util.Log;
+import android.widget.Toast;
+
+import androidx.core.app.NotificationCompat;
 
 import com.android.car.assist.client.tts.TextToSpeechHelper;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Handles Assistant request fallbacks in the case that Assistant cannot fulfill the request for
@@ -36,20 +47,55 @@ import java.util.List;
  */
 public class FallbackAssistant {
 
-    private final TextToSpeechHelper mTextToSpeechHelper;
+    private static final String TAG = FallbackAssistant.class.getSimpleName();
 
-    public FallbackAssistant(TextToSpeechHelper ttsHelper) {
-        mTextToSpeechHelper = ttsHelper;
+    private final Context mContext;
+    private final TextToSpeechHelper mTextToSpeechHelper;
+    private final RequestIdGenerator mRequestIdGenerator;
+    private Map<Long, ActionRequestInfo> mRequestIdToActionRequestInfo = new HashMap<>();
+
+    private final TextToSpeechHelper.Listener mListener = new TextToSpeechHelper.Listener() {
+        @Override
+        public void onTextToSpeechStarted(long requestId) {
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "onTextToSpeechStarted");
+            }
+        }
+
+        @Override
+        public void onTextToSpeechStopped(long requestId, boolean error) {
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "onTextToSpeechStopped");
+            }
+
+            if (error) {
+                Toast.makeText(mContext, mContext.getString(R.string.assist_action_failed_toast),
+                        Toast.LENGTH_LONG).show();
+            }
+            finishAction(requestId, error);
+        }
+    };
+
+    /** Listener to allow clients to be alerted when their requested message has been read. **/
+    public interface Listener {
+        /**
+         * Called after the TTS engine has finished reading aloud the message.
+         */
+        void onMessageRead(boolean hasError);
+    }
+
+    public FallbackAssistant(Context context) {
+        mContext = context;
+        mTextToSpeechHelper = new TextToSpeechHelper(context, mListener);
+        mRequestIdGenerator = new RequestIdGenerator();
     }
 
     /**
      * Handles a fallback read action by reading all messages in the notification.
      *
      * @param sbn the payload notification from which to extract messages from
-     * @return true if successful
      */
-    public boolean handleReadAction(StatusBarNotification sbn,
-            TextToSpeechHelper.Listener listener) {
+    public void handleReadAction(StatusBarNotification sbn, Listener listener) {
         if (mTextToSpeechHelper.isSpeaking()) {
             mTextToSpeechHelper.requestStop();
         }
@@ -58,7 +104,7 @@ public class FallbackAssistant {
                 .getParcelableArray(Notification.EXTRA_MESSAGES);
 
         if (messagesBundle == null || messagesBundle.length == 0) {
-            return false;
+            listener.onMessageRead(/* hasError= */ true);
         }
 
         List<CharSequence> messages = new ArrayList<>();
@@ -66,21 +112,121 @@ public class FallbackAssistant {
             messages.add(message.getText());
         }
 
-        return mTextToSpeechHelper.requestPlay(messages, listener);
+        long requestId = mRequestIdGenerator.generateRequestId();
+
+        if (mTextToSpeechHelper.requestPlay(messages, requestId)) {
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "Requesting TTS to read message with requestId: " + requestId);
+            }
+            mRequestIdToActionRequestInfo.put(requestId, new ActionRequestInfo(sbn, listener));
+        } else {
+            listener.onMessageRead(/* hasError= */ true);
+        }
     }
 
     /**
      * Handles generic (non-read) actions by reading out an error message.
      *
      * @param errorMessage the error message to read out
-     * @return true if successful
      */
-    public boolean handleErrorMessage(CharSequence errorMessage,
-            TextToSpeechHelper.Listener listener) {
+    public void handleErrorMessage(CharSequence errorMessage, Listener listener) {
         if (mTextToSpeechHelper.isSpeaking()) {
             mTextToSpeechHelper.requestStop();
         }
 
-        return mTextToSpeechHelper.requestPlay(Collections.singletonList(errorMessage), listener);
+        long requestId = mRequestIdGenerator.generateRequestId();
+        if (mTextToSpeechHelper.requestPlay(Collections.singletonList(errorMessage),
+                requestId)) {
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "Requesting TTS to read error with requestId: " + requestId);
+            }
+            mRequestIdToActionRequestInfo.put(requestId, new ActionRequestInfo(
+                    /* statusBarNotification= */ null,
+                    listener));
+        } else {
+            listener.onMessageRead(/* hasError= */ true);
+        }
+    }
+
+    private void finishAction(long requestId, boolean hasError) {
+        if (!mRequestIdToActionRequestInfo.containsKey(requestId)) {
+            Log.w(TAG, "No actionRequestInfo found for requestId: " + requestId);
+            return;
+        }
+
+        ActionRequestInfo info = mRequestIdToActionRequestInfo.remove(requestId);
+
+        if (info.getStatusBarNotification() != null && !hasError) {
+            sendMarkAsReadIntent(info.getStatusBarNotification());
+        }
+
+        info.getListener().onMessageRead(hasError);
+    }
+
+    private void sendMarkAsReadIntent(StatusBarNotification sbn) {
+        NotificationCompat.Action markAsReadAction = CarAssistUtils.getMarkAsReadAction(
+                sbn.getNotification());
+        boolean isDebugLoggable = Log.isLoggable(TAG, Log.DEBUG);
+
+        if (markAsReadAction != null) {
+            if (sendPendingIntent(markAsReadAction.getActionIntent(),
+                    null /* resultIntent */) != ActivityManager.START_SUCCESS
+                    && isDebugLoggable) {
+                Log.d(TAG, "Could not relay mark as read event to the messaging app.");
+            }
+        } else if (isDebugLoggable) {
+            Log.d(TAG, "Car compat message notification has no mark as read action: "
+                    + sbn.getKey());
+        }
+    }
+
+    private int sendPendingIntent(PendingIntent pendingIntent, Intent resultIntent) {
+        try {
+            return pendingIntent.sendAndReturnResult(/* context= */ mContext, /* code= */ 0,
+                    /* intent= */ resultIntent, /* onFinished= */null,
+                    /* handler= */ null, /* requiredPermissions= */ null,
+                    /* options= */ null);
+        } catch (PendingIntent.CanceledException e) {
+            // Do not take down the app over this
+            Log.w(TAG, "Sending contentIntent failed: " + e);
+            return ActivityManager.START_ABORTED;
+        }
+    }
+
+    /** Helper class that generates unique IDs per TTS request. **/
+    private class RequestIdGenerator {
+        private long mCounter;
+
+        RequestIdGenerator() {
+            mCounter = 0;
+        }
+
+        public long generateRequestId() {
+            return ++mCounter;
+        }
+    }
+
+    /**
+     * Contains all of the information needed to start and finish actions supported by the
+     * FallbackAssistant.
+     **/
+    private class ActionRequestInfo {
+        private final StatusBarNotification mStatusBarNotification;
+        private final Listener mListener;
+
+        ActionRequestInfo(@Nullable StatusBarNotification statusBarNotification,
+                Listener listener) {
+            mStatusBarNotification = statusBarNotification;
+            mListener = listener;
+        }
+
+        @Nullable
+        StatusBarNotification getStatusBarNotification() {
+            return mStatusBarNotification;
+        }
+
+        Listener getListener() {
+            return mListener;
+        }
     }
 }
