@@ -105,7 +105,7 @@ class CarScrollBar extends ScrollBarUI {
         if (scrollBarAboveRecyclerView) {
             parent.addView(mScrollView);
         } else {
-            parent.addView(mScrollView, /* index */ 0);
+            parent.addView(mScrollView, /* index= */0);
         }
 
         setScrollBarContainerWidth(scrollBarContainerWidth);
@@ -135,10 +135,13 @@ class CarScrollBar extends ScrollBarUI {
         mScrollView.addOnLayoutChangeListener((View v, int left, int top, int right, int bottom,
                     int oldLeft, int oldTop, int oldRight, int oldBottom) -> {
             int width = right - left;
-            int height = bottom - top;
+
+            OrientationHelper orientationHelper =
+                    getOrientationHelper(getRecyclerView().getLayoutManager());
+            int height = orientationHelper.getTotalSpace();
 
             // This value will keep track of the top of the current view being laid out.
-            int layoutTop = mScrollView.getPaddingTop();
+            int layoutTop = orientationHelper.getStartAfterPadding();
 
             // Lay out the up button at the top of the view.
             layoutViewCenteredFromTop(mUpButton, layoutTop, width);
@@ -149,12 +152,17 @@ class CarScrollBar extends ScrollBarUI {
             layoutViewCenteredFromTop(mScrollThumb, layoutTop, width);
 
             // Lay out the bottom button at the bottom of the view.
-            int downBottom = height - mScrollView.getPaddingBottom();
+            int downBottom = height + orientationHelper.getStartAfterPadding();
             layoutViewCenteredFromBottom(mDownButton, downBottom, width);
 
-            calculateScrollThumbTrackHeight();
-            mHandler.post(() -> updatePaginationButtons(false /*animate*/));
+            mHandler.post(this::calculateScrollThumbTrackHeight);
+            mHandler.post(() -> updatePaginationButtons(/* animate= */false));
         });
+    }
+
+    @Override
+    public void requestLayout() {
+        mScrollView.requestLayout();
     }
 
     /**
@@ -168,12 +176,12 @@ class CarScrollBar extends ScrollBarUI {
     }
 
     /** Returns {@code true} if the "up" button is pressed */
-    boolean isUpPressed() {
+    private boolean isUpPressed() {
         return mUpButton.isPressed();
     }
 
     /** Returns {@code true} if the "down" button is pressed */
-    boolean isDownPressed() {
+    private boolean isDownPressed() {
         return mDownButton.isPressed();
     }
 
@@ -211,7 +219,7 @@ class CarScrollBar extends ScrollBarUI {
      *
      * @param enabled {@code true} if the up button is enabled.
      */
-    void setUpEnabled(boolean enabled) {
+    private void setUpEnabled(boolean enabled) {
         mUpButton.setEnabled(enabled);
         mUpButton.setAlpha(enabled ? 1f : mButtonDisabledAlpha);
     }
@@ -221,7 +229,7 @@ class CarScrollBar extends ScrollBarUI {
      *
      * @param enabled {@code true} if the down button is enabled.
      */
-    void setDownEnabled(boolean enabled) {
+    private void setDownEnabled(boolean enabled) {
         mDownButton.setEnabled(enabled);
         mDownButton.setAlpha(enabled ? 1f : mButtonDisabledAlpha);
     }
@@ -231,7 +239,7 @@ class CarScrollBar extends ScrollBarUI {
      *
      * @return {@code true} if the down button is enabled. {@code false} otherwise.
      */
-    boolean isDownEnabled() {
+    private boolean isDownEnabled() {
         return mDownButton.isEnabled();
     }
 
@@ -445,8 +453,7 @@ class CarScrollBar extends ScrollBarUI {
         if (firstChild == null || firstChild.getHeight() == 0) {
             mRowsPerPage = 1;
         } else {
-            mRowsPerPage = Math.max(1, (getRecyclerView().getHeight()
-                    - getRecyclerView().getPaddingTop()) / firstChild.getHeight());
+            mRowsPerPage = Math.max(1, getRecyclerView().getHeight() / firstChild.getHeight());
         }
     }
 
@@ -480,13 +487,6 @@ class CarScrollBar extends ScrollBarUI {
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                     updatePaginationButtons(false);
-                }
-
-                @Override
-                public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        mHandler.postDelayed(mPaginationRunnable, PAGINATION_HOLD_DELAY_MS);
-                    }
                 }
             };
 
@@ -531,16 +531,17 @@ class CarScrollBar extends ScrollBarUI {
      * {@code PagedRecyclerView}, then the snapping will not occur.
      */
     void pageUp() {
+        int currentOffset = getRecyclerView().computeVerticalScrollOffset();
         if (getRecyclerView().getLayoutManager() == null
-                || getRecyclerView().getChildCount() == 0) {
+                || getRecyclerView().getChildCount() == 0 || currentOffset == 0) {
             return;
         }
 
         // Use OrientationHelper to calculate scroll distance in order to match snapping behavior.
         OrientationHelper orientationHelper =
                 getOrientationHelper(getRecyclerView().getLayoutManager());
+        int screenSize = orientationHelper.getTotalSpace();
 
-        int screenSize = getRecyclerView().getHeight();
         int scrollDistance = screenSize;
         // The iteration order matters. In case where there are 2 items longer than screen size, we
         // want to focus on upcoming view.
@@ -586,7 +587,7 @@ class CarScrollBar extends ScrollBarUI {
 
         OrientationHelper orientationHelper =
                 getOrientationHelper(getRecyclerView().getLayoutManager());
-        int screenSize = getRecyclerView().getHeight();
+        int screenSize = orientationHelper.getTotalSpace();
         int scrollDistance = screenSize;
 
         // If the last item is partially visible, page down should bring it to the top.
@@ -657,7 +658,7 @@ class CarScrollBar extends ScrollBarUI {
             return;
         }
 
-        if (getRecyclerView().getLayoutManager().canScrollVertically()) {
+        if (layoutManager.canScrollVertically()) {
             setParameters(
                     getRecyclerView().computeVerticalScrollRange(),
                     getRecyclerView().computeVerticalScrollOffset(),
@@ -687,7 +688,7 @@ class CarScrollBar extends ScrollBarUI {
      *
      * @param position The position in the list to scroll to.
      */
-    void scrollToPosition(int position) {
+    private void scrollToPosition(int position) {
         RecyclerView.LayoutManager layoutManager = getRecyclerView().getLayoutManager();
         if (layoutManager == null) {
             return;
