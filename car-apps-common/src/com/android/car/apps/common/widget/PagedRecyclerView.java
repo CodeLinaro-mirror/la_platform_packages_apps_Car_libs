@@ -18,7 +18,7 @@ package com.android.car.apps.common.widget;
 
 import static java.lang.annotation.RetentionPolicy.SOURCE;
 
-import android.annotation.NonNull;
+import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.util.AttributeSet;
@@ -26,10 +26,12 @@ import android.util.Log;
 import android.view.ViewTreeObserver.OnGlobalLayoutListener;
 
 import androidx.annotation.IntDef;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.android.car.apps.common.CarUxRestrictionsUtil;
 import com.android.car.apps.common.R;
 import com.android.car.apps.common.util.ScrollBarUI;
 
@@ -46,20 +48,22 @@ public final class PagedRecyclerView extends RecyclerView {
     private static final String TAG = "PagedRecyclerView";
 
     private Context mContext;
-    private AttributeSet mAttrs;
 
-    private ScrollBarUI mScrollBar;
+    private final CarUxRestrictionsUtil mCarUxRestrictionsUtil;
+    private final CarUxRestrictionsUtil.OnUxRestrictionsChangedListener mListener;
+
     private boolean mScrollBarEnabled;
     private int mScrollBarContainerWidth;
     private @ScrollBarPosition int mScrollBarPosition;
     private boolean mScrollBarAboveRecyclerView;
+    private String mScrollBarClass;
 
     @Gutter
     private int mGutter;
     private int mGutterSize;
-    private Adapter mNestedAdapter;
-    private LayoutManager mNestedLayoutManager;
     private RecyclerView mNestedRecyclerView;
+    private Adapter mAdapter;
+    private ScrollBarUI mScrollBarUI;
 
     /**
      * The possible values for @{link #setGutter}. The default value is actually
@@ -118,6 +122,64 @@ public final class PagedRecyclerView extends RecyclerView {
         int END = 2;
     }
 
+    /**
+     * Interface for a {@link RecyclerView.Adapter} to cap the number of items.
+     *
+     * <p>NOTE: it is still up to the adapter to use maxItems in {@link
+     * RecyclerView.Adapter#getItemCount()}.
+     *
+     * <p>the recommended way would be with:
+     *
+     * <pre>{@code
+     * {@literal@}Override
+     * public int getItemCount() {
+     *   return Math.min(super.getItemCount(), mMaxItems);
+     * }
+     * }</pre>
+     */
+    public interface ItemCap {
+        /**
+         * A value to pass to {@link #setMaxItems(int)} that indicates there should be no limit.
+         */
+        int UNLIMITED = -1;
+
+        /**
+         * Sets the maximum number of items available in the adapter. A value less than '0' means
+         * the list should not be capped.
+         */
+        void setMaxItems(int maxItems);
+    }
+
+    /**
+     * Custom layout manager for the outer recyclerview. Since paddings should be applied by the
+     * inner recycler view within its bounds, this layout manager should always have 0 padding.
+     */
+    private class PagedRecyclerViewLayoutManager extends LinearLayoutManager {
+        PagedRecyclerViewLayoutManager(Context context, int orientation, boolean reverseLayout) {
+            super(context, orientation, reverseLayout);
+        }
+
+        @Override
+        public int getPaddingTop() {
+            return 0;
+        }
+
+        @Override
+        public int getPaddingBottom() {
+            return 0;
+        }
+
+        @Override
+        public int getPaddingStart() {
+            return 0;
+        }
+
+        @Override
+        public int getPaddingEnd() {
+            return 0;
+        }
+    }
+
     public PagedRecyclerView(@NonNull Context context) {
         this(context, null, 0);
     }
@@ -128,6 +190,10 @@ public final class PagedRecyclerView extends RecyclerView {
 
     public PagedRecyclerView(@NonNull Context context, @Nullable AttributeSet attrs, int defStyle) {
         super(context, attrs, defStyle);
+
+        mCarUxRestrictionsUtil = CarUxRestrictionsUtil.getInstance(context);
+        mListener = this::updateCarUxRestrictions;
+
         init(context, attrs, defStyle);
     }
 
@@ -136,7 +202,8 @@ public final class PagedRecyclerView extends RecyclerView {
                 attrs, R.styleable.PagedRecyclerView, defStyleAttr,
                 R.style.PagedRecyclerView);
 
-        mScrollBarEnabled = a.getBoolean(R.styleable.PagedRecyclerView_scrollBarEnabled, true);
+        mScrollBarEnabled = a.getBoolean(R.styleable.PagedRecyclerView_scrollBarEnabled,
+                /* defValue= */true);
 
         if (!mScrollBarEnabled) {
             a.recycle();
@@ -144,11 +211,13 @@ public final class PagedRecyclerView extends RecyclerView {
         }
 
         mContext = context;
-        mAttrs = attrs;
 
-        LinearLayoutManager linearLayoutManager = new LinearLayoutManager(context);
-        linearLayoutManager.setOrientation(RecyclerView.HORIZONTAL);
-        super.setLayoutManager(linearLayoutManager);
+        mNestedRecyclerView = new RecyclerView(mContext, attrs,
+                R.style.PagedRecyclerView_NestedRecyclerView);
+
+        PagedRecyclerViewLayoutManager layoutManager = new PagedRecyclerViewLayoutManager(context,
+                LinearLayoutManager.HORIZONTAL, false);
+        super.setLayoutManager(layoutManager);
 
         PagedRecyclerViewAdapter adapter = new PagedRecyclerViewAdapter();
         super.setAdapter(adapter);
@@ -170,59 +239,187 @@ public final class PagedRecyclerView extends RecyclerView {
                     ScrollBarPosition.START);
 
         mScrollBarAboveRecyclerView = a.getBoolean(
-                R.styleable.PagedRecyclerView_scrollBarAboveRecyclerView, true /* defValue */);
+                R.styleable.PagedRecyclerView_scrollBarAboveRecyclerView, /* defValue= */true);
 
-        // Apply layout changes after the layout has been calculated the this view.
+        mScrollBarClass = a.getString(R.styleable.PagedRecyclerView_scrollBarCustomClass);
+        a.recycle();
+
+        // Apply inner RV layout changes after the layout has been calculated for this view.
         this.getViewTreeObserver().addOnGlobalLayoutListener(new OnGlobalLayoutListener() {
             @Override
             public void onGlobalLayout() {
+                // View holder layout is still pending.
+                if (PagedRecyclerView.this.findViewHolderForAdapterPosition(0) == null) return;
+
                 PagedRecyclerView.this.getViewTreeObserver().removeOnGlobalLayoutListener(this);
                 initNestedRecyclerView();
                 setNestedViewLayout();
 
-                if (mScrollBarEnabled) {
-                    createScrollBarFromConfig();
-                }
+                createScrollBarFromConfig();
             }
         });
+    }
 
-        a.recycle();
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        mCarUxRestrictionsUtil.register(mListener);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        mCarUxRestrictionsUtil.unregister(mListener);
+    }
+
+    private void updateCarUxRestrictions(CarUxRestrictions carUxRestrictions) {
+        // If the adapter does not implement ItemCap, then the max items on it cannot be updated.
+        if (!(mAdapter instanceof ItemCap)) {
+            return;
+        }
+
+        int maxItems = ItemCap.UNLIMITED;
+        if ((carUxRestrictions.getActiveRestrictions()
+                & CarUxRestrictions.UX_RESTRICTIONS_LIMIT_CONTENT) != 0) {
+            maxItems = carUxRestrictions.getMaxCumulativeContentItems();
+        }
+
+        int originalCount = mAdapter.getItemCount();
+        ((ItemCap) mAdapter).setMaxItems(maxItems);
+        int newCount = mAdapter.getItemCount();
+
+        if (newCount == originalCount) {
+            return;
+        }
+
+        if (newCount < originalCount) {
+            mAdapter.notifyItemRangeRemoved(
+                    newCount, originalCount - newCount);
+        } else {
+            mAdapter.notifyItemRangeInserted(
+                    originalCount, newCount - originalCount);
+        }
     }
 
     @Override
     public void setClipToPadding(boolean clipToPadding) {
-        if (!mScrollBarEnabled) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setClipToPadding(clipToPadding);
+        } else {
             super.setClipToPadding(clipToPadding);
-            return;
         }
-
-        if (mNestedRecyclerView == null) return;
-        mNestedRecyclerView.setClipToPadding(clipToPadding);
     }
 
     @Override
     public void setAdapter(@Nullable Adapter adapter) {
-        if (!mScrollBarEnabled) {
-            super.setAdapter(adapter);
-            return;
-        }
-
-        mNestedAdapter = adapter;
-        if (mNestedRecyclerView != null) {
+        mAdapter = adapter;
+        if (mScrollBarEnabled) {
             mNestedRecyclerView.setAdapter(adapter);
+        } else {
+            super.setAdapter(adapter);
         }
     }
 
     @Override
     public void setLayoutManager(@Nullable LayoutManager layout) {
-        if (!mScrollBarEnabled) {
-            super.setLayoutManager(layout);
-            return;
-        }
-
-        mNestedLayoutManager = layout;
-        if (mNestedRecyclerView != null) {
+        if (mScrollBarEnabled) {
             mNestedRecyclerView.setLayoutManager(layout);
+        } else {
+            super.setLayoutManager(layout);
+        }
+    }
+
+    @Override
+    public void setVerticalFadingEdgeEnabled(boolean verticalFadingEdgeEnabled) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setVerticalFadingEdgeEnabled(verticalFadingEdgeEnabled);
+        } else {
+            super.setVerticalFadingEdgeEnabled(verticalFadingEdgeEnabled);
+        }
+    }
+
+    @Override
+    public void setFadingEdgeLength(int length) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setFadingEdgeLength(length);
+        } else {
+            super.setFadingEdgeLength(length);
+        }
+    }
+
+    @Override
+    public void addItemDecoration(@NonNull ItemDecoration decor, int index) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.addItemDecoration(decor, index);
+        } else {
+            super.addItemDecoration(decor, index);
+        }
+    }
+
+    @Override
+    public void addItemDecoration(@NonNull ItemDecoration decor) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.addItemDecoration(decor);
+        } else {
+            super.addItemDecoration(decor);
+        }
+    }
+
+    @Override
+    public void setItemAnimator(@Nullable ItemAnimator animator) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setItemAnimator(animator);
+        } else {
+            super.setItemAnimator(animator);
+        }
+    }
+
+    @Override
+    public void setPadding(int left, int top, int right, int bottom) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setPadding(left, top, right, bottom);
+            if (mScrollBarUI != null) mScrollBarUI.requestLayout();
+        } else {
+            super.setPadding(left, top, right, bottom);
+        }
+    }
+
+    @Override
+    public void setPaddingRelative(int start, int top, int end, int bottom) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setPaddingRelative(start, top, end, bottom);
+            if (mScrollBarUI != null) mScrollBarUI.requestLayout();
+        } else {
+            super.setPaddingRelative(start, top, end, bottom);
+        }
+    }
+
+    @Override
+    public int getPaddingStart() {
+        return mScrollBarEnabled ? mNestedRecyclerView.getPaddingStart() : super.getPaddingStart();
+    }
+
+    @Override
+    public int getPaddingEnd() {
+        return mScrollBarEnabled ? mNestedRecyclerView.getPaddingEnd() : super.getPaddingEnd();
+    }
+
+    @Override
+    public int getPaddingTop() {
+        return mScrollBarEnabled ? mNestedRecyclerView.getPaddingTop() : super.getPaddingTop();
+    }
+
+    @Override
+    public int getPaddingBottom() {
+        return mScrollBarEnabled ? mNestedRecyclerView.getPaddingBottom()
+                : super.getPaddingBottom();
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setVisibility(visibility);
         }
     }
 
@@ -234,17 +431,13 @@ public final class PagedRecyclerView extends RecyclerView {
             throw new Error("Outer RecyclerView failed to initialize.");
         }
 
-        mNestedRecyclerView = new RecyclerView(mContext, mAttrs,
-                R.style.PagedRecyclerView_NestedRecyclerView);
         vh.mFrameLayout.addView(mNestedRecyclerView);
-
-        mNestedRecyclerView.setAdapter(mNestedAdapter);
-        mNestedRecyclerView.setLayoutManager(mNestedLayoutManager);
     }
 
     private void createScrollBarFromConfig() {
         if (DEBUG) Log.d(TAG, "createScrollBarFromConfig");
-        final String clsName = mContext.getString(R.string.config_scrollBarComponent);
+        final String clsName = mScrollBarClass == null
+                ? mContext.getString(R.string.config_scrollBarComponent) : mScrollBarClass;
         if (clsName == null || clsName.length() == 0) {
             throw andLog("No scroll bar component configured", null);
         }
@@ -256,15 +449,15 @@ public final class PagedRecyclerView extends RecyclerView {
             throw andLog("Error loading scroll bar component: " + clsName, t);
         }
         try {
-            mScrollBar = (ScrollBarUI) cls.newInstance();
+            mScrollBarUI = (ScrollBarUI) cls.newInstance();
         } catch (Throwable t) {
             throw andLog("Error creating scroll bar component: " + clsName, t);
         }
 
-        mScrollBar.initialize(mContext, mNestedRecyclerView, mScrollBarContainerWidth,
+        mScrollBarUI.initialize(mContext, mNestedRecyclerView, mScrollBarContainerWidth,
                 mScrollBarPosition, mScrollBarAboveRecyclerView);
 
-        if (DEBUG) Log.d(TAG, "started " + mScrollBar.getClass().getSimpleName());
+        if (DEBUG) Log.d(TAG, "started " + mScrollBarUI.getClass().getSimpleName());
     }
 
     /**
@@ -273,8 +466,6 @@ public final class PagedRecyclerView extends RecyclerView {
      * <p>The gutter is the space to the start/end of the list view items and will be equal in size
      * to the scroll bars. By default, there is a gutter to both the left and right of the list
      * view items, to account for the scroll bar.
-     *
-     * @param gutter A {@link Gutter} value that identifies which sides to apply the gutter to.
      */
     private void setNestedViewLayout() {
         int startMargin = 0;

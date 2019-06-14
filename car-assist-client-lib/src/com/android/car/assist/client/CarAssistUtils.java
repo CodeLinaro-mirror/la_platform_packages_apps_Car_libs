@@ -19,6 +19,7 @@ import static android.app.Notification.Action.SEMANTIC_ACTION_MARK_AS_READ;
 import static android.app.Notification.Action.SEMANTIC_ACTION_REPLY;
 import static android.service.voice.VoiceInteractionSession.SHOW_SOURCE_NOTIFICATION;
 
+import android.annotation.Nullable;
 import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.RemoteInput;
@@ -27,12 +28,10 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
-import android.widget.Toast;
 
 import androidx.core.app.NotificationCompat;
 
 import com.android.car.assist.CarVoiceInteractionSession;
-import com.android.car.assist.client.tts.TextToSpeechHelper;
 import com.android.internal.app.AssistUtils;
 import com.android.internal.app.IVoiceActionCheckCallback;
 
@@ -65,43 +64,22 @@ public class CarAssistUtils {
             )
     );
 
-    private final TextToSpeechHelper.Listener mListener = new TextToSpeechHelper.Listener() {
-        @Override
-        public void onTextToSpeechStarted() {
-            if (Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "onTextToSpeechStarted");
-            }
-        }
-
-        @Override
-        public void onTextToSpeechStopped(boolean error) {
-            if (Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "onTextToSpeechStopped");
-            }
-            if (error) {
-                Toast.makeText(mContext, mErrorMessage, Toast.LENGTH_LONG).show();
-            }
-        }
-    };
-
     private final Context mContext;
     private final AssistUtils mAssistUtils;
     private final FallbackAssistant mFallbackAssistant;
     private final String mErrorMessage;
-    private final ActivityManager mActivityManager;
 
     /** Interface used to receive callbacks from voice action requests. */
     public interface ActionRequestCallback {
         /** Callback issued from a voice request on success/error. */
-        void onResult(boolean error);
+        void onResult(boolean hasError);
     }
 
     public CarAssistUtils(Context context) {
         mContext = context;
         mAssistUtils = new AssistUtils(context);
-        mFallbackAssistant = new FallbackAssistant(new TextToSpeechHelper(context));
+        mFallbackAssistant = new FallbackAssistant(context);
         mErrorMessage = context.getString(R.string.assist_action_failed_toast);
-        mActivityManager = (ActivityManager) mContext.getSystemService(Context.ACTIVITY_SERVICE);
     }
 
     /**
@@ -116,10 +94,15 @@ public class CarAssistUtils {
         final String listeners = Settings.Secure.getStringForUser(mContext.getContentResolver(),
                 Settings.Secure.ENABLED_NOTIFICATION_LISTENERS, ActivityManager.getCurrentUser());
 
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "Current user: " + ActivityManager.getCurrentUser()
+                    + " has active voice service: " + activePackage + " and enabled notification "
+                    + " listeners: " + listeners);
+        }
+
         if (listeners != null) {
             for (String listener : Arrays.asList(listeners.split(":"))) {
                 if (listener.contains(activePackage)) {
-                    Log.d(TAG, "Active assistant has notification listener: " + listener);
                     return true;
                 }
             }
@@ -175,13 +158,28 @@ public class CarAssistUtils {
     }
 
     /** Retrieves all visible and invisible {@link Action}s from the {@link #notification}. */
-    private static List<NotificationCompat.Action> getAllActions(Notification notification) {
+    public static List<NotificationCompat.Action> getAllActions(Notification notification) {
         List<NotificationCompat.Action> actions = new ArrayList<>();
         actions.addAll(NotificationCompat.getInvisibleActions(notification));
         for (int i = 0; i < NotificationCompat.getActionCount(notification); i++) {
             actions.add(NotificationCompat.getAction(notification, i));
         }
         return actions;
+    }
+
+    /**
+     * Retrieves the {@link NotificationCompat.Action} containing the
+     * {@link NotificationCompat.Action#SEMANTIC_ACTION_MARK_AS_READ} semantic action.
+     */
+    @Nullable
+    public static NotificationCompat.Action getMarkAsReadAction(Notification notification) {
+        for (NotificationCompat.Action action : getAllActions(notification)) {
+            if (action.getSemanticAction()
+                    == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ) {
+                return action;
+            }
+        }
+        return null;
     }
 
     /**
@@ -210,45 +208,38 @@ public class CarAssistUtils {
     /**
      * Requests a given action from the current active Assistant.
      *
-     * @param sbn the notification payload to deliver to assistant
-     * @param semanticAction the semantic action that is being requested
-     * @param callback the callback to issue on success/error
+     * @param sbn         the notification payload to deliver to assistant
+     * @param voiceAction must be a valid {@link CarVoiceInteractionSession} VOICE_ACTION
+     * @param callback    the callback to issue on success/error
      */
-    public void requestAssistantVoiceAction(StatusBarNotification sbn, int semanticAction,
+    public void requestAssistantVoiceAction(StatusBarNotification sbn, String voiceAction,
             ActionRequestCallback callback) {
         if (!isCarCompatibleMessagingNotification(sbn)) {
             Log.w(TAG, "Assistant action requested for non-compatible notification.");
-            callback.onResult(/* error= */ true);
+            callback.onResult(/* hasError= */ true);
             return;
         }
 
-        if (!isSupportedSemanticAction(semanticAction)) {
-            Log.w(TAG, "Requested Assistant action for unsupported semantic action.");
-            callback.onResult(/* error= */ true);
-            return;
-        }
-
-        switch (semanticAction) {
-            case SEMANTIC_ACTION_MARK_AS_READ:
+        switch (voiceAction) {
+            case CarVoiceInteractionSession.VOICE_ACTION_READ_NOTIFICATION:
                 readMessageNotification(sbn, callback);
                 return;
-
-            case SEMANTIC_ACTION_REPLY:
+            case CarVoiceInteractionSession.VOICE_ACTION_REPLY_NOTIFICATION:
                 replyMessageNotification(sbn, callback);
                 return;
-
             default:
-                callback.onResult(/* error= */ true);
+                Log.w(TAG, "Requested Assistant action for unsupported semantic action.");
+                callback.onResult(/* hasError= */ true);
                 return;
         }
     }
 
     /**
      * Requests a read action for the notification from the current active Assistant.
-     * If the Assistant is cannot handle the request, a fallback implementation will attempt to
+     * If the Assistant cannot handle the request, a fallback implementation will attempt to
      * handle it.
      *
-     * @param sbn the notification to deliver as the payload
+     * @param sbn      the notification to deliver as the payload
      * @param callback the callback to issue on success/error
      */
     private void readMessageNotification(StatusBarNotification sbn,
@@ -256,15 +247,15 @@ public class CarAssistUtils {
         Bundle args = BundleBuilder.buildAssistantReadBundle(sbn);
         String action = CarVoiceInteractionSession.VOICE_ACTION_READ_NOTIFICATION;
 
-        requestAction(sbn, args, action, callback);
+        requestAction(action, sbn, args, callback);
     }
 
     /**
      * Requests a reply action for the notification from the current active Assistant.
-     * If the Assistant is cannot handle the request, a fallback implementation will attempt to
+     * If the Assistant cannot handle the request, a fallback implementation will attempt to
      * handle it.
      *
-     * @param sbn the notification to deliver as the payload
+     * @param sbn      the notification to deliver as the payload
      * @param callback the callback to issue on success/error
      */
     private void replyMessageNotification(StatusBarNotification sbn,
@@ -272,16 +263,14 @@ public class CarAssistUtils {
         Bundle args = BundleBuilder.buildAssistantReplyBundle(sbn);
         String action = CarVoiceInteractionSession.VOICE_ACTION_REPLY_NOTIFICATION;
 
-        requestAction(sbn, args, action, callback);
+        requestAction(action, sbn, args, callback);
     }
 
-    private void requestAction(StatusBarNotification sbn, Bundle payloadArguments, String action,
+    private void requestAction(String action, StatusBarNotification sbn, Bundle payloadArguments,
             ActionRequestCallback callback) {
 
         if (!assistantIsNotificationListener()) {
-            Log.w(TAG, "Active Assistant does not have Notification Listener permissions.");
-            boolean success = handleFallback(sbn, action);
-            callback.onResult(!success);
+            handleFallback(sbn, action, callback);
             return;
         }
 
@@ -297,9 +286,9 @@ public class CarAssistUtils {
                             SHOW_SOURCE_NOTIFICATION, null, null);
                 } else {
                     Log.w(TAG, "Active Assistant does not support voice action: " + action);
-                    success = handleFallback(sbn, action);
+                    success = false;
                 }
-                callback.onResult(!success);
+                callback.onResult(/* hasError= */ !success);
             }
         };
 
@@ -307,17 +296,26 @@ public class CarAssistUtils {
         mAssistUtils.getActiveServiceSupportedActions(actionSet, actionCheckCallback);
     }
 
-    private boolean handleFallback(StatusBarNotification sbn, String action) {
+    private void handleFallback(StatusBarNotification sbn, String action,
+            ActionRequestCallback callback) {
+        FallbackAssistant.Listener listener = new FallbackAssistant.Listener() {
+            @Override
+            public void onMessageRead(boolean error) {
+                callback.onResult(error);
+            }
+        };
+
         switch (action) {
             case CarVoiceInteractionSession.VOICE_ACTION_READ_NOTIFICATION:
-                return mFallbackAssistant.handleReadAction(sbn, mListener);
-
+                mFallbackAssistant.handleReadAction(sbn, listener);
+                break;
             case CarVoiceInteractionSession.VOICE_ACTION_REPLY_NOTIFICATION:
-                return mFallbackAssistant.handleErrorMessage(mErrorMessage, mListener);
-
+                mFallbackAssistant.handleErrorMessage(mErrorMessage, listener);
+                break;
             default:
-                Log.w(TAG, "Requested fallback action for unsupported voice action.");
-                return false;
+                Log.w(TAG, "Requested unsupported FallbackAssistant action.");
+                callback.onResult(/* hasError= */ true);
+                return;
         }
     }
 }
