@@ -27,7 +27,6 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Observer;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -128,8 +127,8 @@ public class InMemoryPhoneBook implements Observer<List<Contact>> {
             return null;
         }
 
-        I18nPhoneNumberWrapper i18nPhoneNumber = I18nPhoneNumberWrapper.newInstance(mContext,
-                phoneNumber);
+        I18nPhoneNumberWrapper i18nPhoneNumber = I18nPhoneNumberWrapper.Factory.INSTANCE.get(
+                mContext, phoneNumber);
         return mPhoneNumberContactMap.get(i18nPhoneNumber);
     }
 
@@ -149,13 +148,11 @@ public class InMemoryPhoneBook implements Observer<List<Contact>> {
         }
 
         contacts.addAll(result.values());
-        Collections.sort(contacts);
 
         mPhoneNumberContactMap.clear();
         for (Contact contact : contacts) {
             for (PhoneNumber phoneNumber : contact.getNumbers()) {
-                mPhoneNumberContactMap.put(phoneNumber.getI18nPhoneNumberWrapper(),
-                        contact);
+                mPhoneNumberContactMap.put(phoneNumber.getI18nPhoneNumberWrapper(), contact);
             }
         }
         return contacts;
