@@ -61,6 +61,7 @@ public final class PagedRecyclerView extends RecyclerView {
     private String mScrollBarClass;
     private int mScrollBarPaddingStart;
     private int mScrollBarPaddingEnd;
+    private boolean mFullyInitialized;
 
     @Gutter
     private int mGutter;
@@ -159,8 +160,8 @@ public final class PagedRecyclerView extends RecyclerView {
      * inner recycler view within its bounds, this layout manager should always have 0 padding.
      */
     private class PagedRecyclerViewLayoutManager extends LinearLayoutManager {
-        PagedRecyclerViewLayoutManager(Context context, int orientation, boolean reverseLayout) {
-            super(context, orientation, reverseLayout);
+        PagedRecyclerViewLayoutManager(Context context) {
+            super(context);
         }
 
         @Override
@@ -181,6 +182,16 @@ public final class PagedRecyclerView extends RecyclerView {
         @Override
         public int getPaddingEnd() {
             return 0;
+        }
+
+        @Override
+        public boolean canScrollHorizontally() {
+            return false;
+        }
+
+        @Override
+        public boolean canScrollVertically() {
+            return false;
         }
     }
 
@@ -212,19 +223,19 @@ public final class PagedRecyclerView extends RecyclerView {
 
         mScrollBarEnabled = a.getBoolean(R.styleable.PagedRecyclerView_scrollBarEnabled,
                 /* defValue= */true);
+        mFullyInitialized = false;
 
         if (!mScrollBarEnabled) {
             a.recycle();
+            mFullyInitialized = true;
             return;
         }
 
         mContext = context;
-
         mNestedRecyclerView = new RecyclerView(mContext, attrs,
                 R.style.PagedRecyclerView_NestedRecyclerView);
 
-        PagedRecyclerViewLayoutManager layoutManager = new PagedRecyclerViewLayoutManager(context,
-                LinearLayoutManager.HORIZONTAL, false);
+        PagedRecyclerViewLayoutManager layoutManager = new PagedRecyclerViewLayoutManager(context);
         super.setLayoutManager(layoutManager);
 
         PagedRecyclerViewAdapter adapter = new PagedRecyclerViewAdapter();
@@ -264,8 +275,28 @@ public final class PagedRecyclerView extends RecyclerView {
                 setNestedViewLayout();
 
                 createScrollBarFromConfig();
+
+                mNestedRecyclerView.getViewTreeObserver().addOnGlobalLayoutListener(
+                        new OnGlobalLayoutListener() {
+                            @Override
+                            public void onGlobalLayout() {
+                                mNestedRecyclerView.getViewTreeObserver()
+                                        .removeOnGlobalLayoutListener(this);
+                                mFullyInitialized = true;
+                            }
+                        });
             }
         });
+    }
+
+    /**
+     * Returns {@code true} if the {@PagedRecyclerView} is fully drawn. Using a global layout
+     * listener may not necessarily signify that this view is fully drawn (i.e. when the
+     * scrollbar is enabled). This is because the inner views (scrollbar and inner recycler view)
+     * are drawn after the outer views are finished.
+     */
+    public boolean fullyInitialized() {
+        return mFullyInitialized;
     }
 
     @Override
@@ -347,6 +378,32 @@ public final class PagedRecyclerView extends RecyclerView {
             mNestedRecyclerView.setLayoutManager(layout);
         } else {
             super.setLayoutManager(layout);
+        }
+    }
+
+    /**
+     * Returns the {@link LayoutManager} for the {@link RecyclerView} displaying the content.
+     *
+     * <p>In cases where the scroll bar is visible and the nested {@link RecyclerView} is
+     * displaying content, {@link #getLayoutManager()} cannot be used because it returns the
+     * {@link LayoutManager} of the outer {@link RecyclerView}. {@link #getLayoutManager()} could
+     * not be overridden to return the effective manager due to interference with accessibility
+     * node tree traversal.
+     */
+    @Nullable
+    public LayoutManager getEffectiveLayoutManager() {
+        if (mScrollBarEnabled) {
+            return mNestedRecyclerView.getLayoutManager();
+        }
+        return super.getLayoutManager();
+    }
+
+    @Override
+    public void setOnScrollChangeListener(OnScrollChangeListener l) {
+        if (mScrollBarEnabled) {
+            mNestedRecyclerView.setOnScrollChangeListener(l);
+        } else {
+            super.setOnScrollChangeListener(l);
         }
     }
 
