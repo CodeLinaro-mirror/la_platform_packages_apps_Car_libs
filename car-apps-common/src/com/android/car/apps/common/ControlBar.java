@@ -58,8 +58,6 @@ import java.util.Locale;
 public class ControlBar extends RelativeLayout implements ExpandableControlBar {
     private static final String TAG = "ControlBar";
 
-    // ActionBar container
-    private ViewGroup mActionBarWrapper;
     // Rows container
     private ViewGroup mRowsContainer;
     // All slots in this action bar where 0 is the bottom-start corner of the matrix, and
@@ -91,7 +89,6 @@ public class ControlBar extends RelativeLayout implements ExpandableControlBar {
     private boolean mExpandEnabled;
     // Callback for the expand/collapse button
     private ExpandCollapseCallback mExpandCollapseCallback;
-
 
     // Default number of columns, if unspecified
     private static final int DEFAULT_COLUMNS = 3;
@@ -127,7 +124,6 @@ public class ControlBar extends RelativeLayout implements ExpandableControlBar {
         mExpandEnabled = ta.getBoolean(R.styleable.ControlBar_enableOverflow, true);
         ta.recycle();
 
-        mActionBarWrapper = findViewById(R.id.control_bar_wrapper);
         mRowsContainer = findViewById(R.id.rows_container);
         mNumRows = mRowsContainer.getChildCount();
         Preconditions.checkState(mNumRows > 0, "Must have at least 1 row");
@@ -230,9 +226,6 @@ public class ControlBar extends RelativeLayout implements ExpandableControlBar {
     }
 
     private void updateViewsLayout() {
-        // TODO(b/128524558): Fix this logic to use custom views in the right order, especially
-        // for the overflow row
-
         // Prepare an array of positions taken
         int totalSlots = mSlots.length;
         View[] slotViews = new View[totalSlots];
@@ -273,6 +266,29 @@ public class ControlBar extends RelativeLayout implements ExpandableControlBar {
         }
 
         mNumExtraRowsInUse = lastUsedIndex / mNumColumns;
+        final int lastIndex = lastUsedIndex;
+
+        if (mNumRows > 1) {
+            // Align expanded control bar rows
+            mRowsContainer.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                for (int i  = 1; i < mNumRows; i++) {
+                    // mRowsContainer's children are in reverse order (last row is at index 0)
+                    int rowIndex = mNumRows - 1 - i;
+                    if (lastIndex < (i + 1) * mNumColumns) {
+                        // Align the last row's center with the first row by translating the last
+                        // row by half the difference between the two rows' length.
+                        // We use the position of the last slot as a proxy for the length, since the
+                        // slots have the same size, and both rows have the same start point.
+                        float lastRowX = mSlots[lastIndex].getX();
+                        float firstRowX = mSlots[mNumColumns - 1].getX();
+                        mRowsContainer.getChildAt(rowIndex).setTranslationX(
+                                (firstRowX - lastRowX) / 2);
+                    } else {
+                        mRowsContainer.getChildAt(rowIndex).setTranslationX(0);
+                    }
+                }
+            });
+        }
     }
 
     private void setView(@Nullable View view, FrameLayout container) {
@@ -310,7 +326,7 @@ public class ControlBar extends RelativeLayout implements ExpandableControlBar {
                 .addTransition(new Fade())
                 .setDuration(animationDuration)
                 .setInterpolator(new FastOutSlowInInterpolator());
-        TransitionManager.beginDelayedTransition(mActionBarWrapper, set);
+        TransitionManager.beginDelayedTransition(this, set);
         for (int i = 0; i < mNumExtraRowsInUse; i++) {
             mRowsContainer.getChildAt(i).setVisibility(mIsExpanded ? View.VISIBLE : View.GONE);
         }
@@ -320,7 +336,7 @@ public class ControlBar extends RelativeLayout implements ExpandableControlBar {
      * Returns the view assigned to the given row and column, after layout.
      *
      * @param rowIdx row index from 0 being the top row, and {@link #mNumRows{ -1 being the bottom
-     * row.
+     *               row.
      * @param colIdx column index from 0 on start (left), to {@link #mNumColumns} on end (right)
      */
     @VisibleForTesting

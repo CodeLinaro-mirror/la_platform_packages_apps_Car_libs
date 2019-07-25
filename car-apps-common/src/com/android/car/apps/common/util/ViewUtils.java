@@ -20,8 +20,10 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.annotation.NonNull;
 import android.view.View;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 
 /**
  * Utility methods to operate over views.
@@ -30,7 +32,7 @@ public class ViewUtils {
     /**
      * Hides a view using a fade-out animation
      *
-     * @param view {@link View} to be hidden
+     * @param view     {@link View} to be hidden
      * @param duration animation duration in milliseconds.
      */
     public static void hideViewAnimated(@NonNull View view, int duration) {
@@ -46,19 +48,24 @@ public class ViewUtils {
 
         view.animate()
                 .setDuration(duration)
-                .setListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        view.setVisibility(View.GONE);
-                    }
-                })
+                .setListener(hideViewAfterAnimation(view))
                 .alpha(0f);
+    }
+
+    /** Returns an AnimatorListener that hides the view at the end. */
+    public static Animator.AnimatorListener hideViewAfterAnimation(View view) {
+        return new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                view.setVisibility(View.GONE);
+            }
+        };
     }
 
     /**
      * Shows a view using a fade-in animation
      *
-     * @param view {@link View} to be shown
+     * @param view     {@link View} to be shown
      * @param duration animation duration in milliseconds.
      */
     public static void showViewAnimated(@NonNull View view, int duration) {
@@ -66,11 +73,8 @@ public class ViewUtils {
         // if show and hide are called at the same time
         view.animate().cancel();
 
-        if (!view.isLaidOut()) {
-            // If the view hasn't been displayed yet, just adjust visibility without animation
-            view.setVisibility(View.VISIBLE);
-            return;
-        }
+        // Do the animation even if the view isn't laid out which is often the case for a view
+        // that isn't shown (otherwise the view just pops onto the screen...
 
         view.animate()
                 .setDuration(duration)
@@ -96,6 +100,20 @@ public class ViewUtils {
     public static void setInvisible(@Nullable View view, boolean invisible) {
         if (view != null) {
             view.setVisibility(invisible ? View.INVISIBLE : View.VISIBLE);
+        }
+    }
+
+    /** Sets the text to the (optional) {@link TextView}. */
+    public static void setText(@Nullable TextView view, @StringRes int resId) {
+        if (view != null) {
+            view.setText(resId);
+        }
+    }
+
+    /** Sets the text to the (optional) {@link TextView}. */
+    public static void setText(@Nullable TextView view, CharSequence text) {
+        if (view != null) {
+            view.setText(text);
         }
     }
 }

@@ -16,6 +16,7 @@
 package com.android.car.apps.common;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.util.AttributeSet;
 import android.view.View;
@@ -32,13 +33,9 @@ public class BackgroundImageView extends ConstraintLayout {
     private CrossfadeImageView mImageView;
 
     /** Configuration (controlled from resources) */
-    private float mBackgroundBlurRadius;
-    private float mBackgroundBlurScale;
+    private int mBitmapTargetSize;
+    private float mBitmapBlurPercent;
 
-    private float mBackgroundScale = 0;
-    private int mBackgroundImageSize = 0;
-
-    private Bitmap mBitmap;
     private View mDarkeningScrim;
 
     public BackgroundImageView(Context context) {
@@ -46,7 +43,7 @@ public class BackgroundImageView extends ConstraintLayout {
     }
 
     public BackgroundImageView(Context context, AttributeSet attrs) {
-        this(context, attrs, 0);
+        this(context, attrs, R.attr.backgroundImageViewStyle);
     }
 
     public BackgroundImageView(Context context, AttributeSet attrs, int defStyle) {
@@ -57,20 +54,18 @@ public class BackgroundImageView extends ConstraintLayout {
         mImageView = findViewById(R.id.background_image_image);
         mDarkeningScrim = findViewById(R.id.background_image_darkening_scrim);
 
-        mBackgroundScale = getResources().getFloat(R.dimen.background_image_scale);
+        mBitmapTargetSize = getResources().getInteger(R.integer.background_bitmap_target_size_px);
+        mBitmapBlurPercent = getResources().getFloat(R.dimen.background_bitmap_blur_percent);
 
-        mBackgroundBlurRadius = getResources().getFloat(R.dimen.background_image_blur_radius);
-        mBackgroundBlurScale = getResources().getFloat(R.dimen.background_image_blur_scale);
+        TypedArray a = context.getTheme().obtainStyledAttributes(attrs,
+                R.styleable.BackgroundImageView, defStyle, 0);
 
-        addOnLayoutChangeListener(
-                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    int newBackgroundImageSize = Math.round(getHeight() * mBackgroundScale);
-
-                    if (newBackgroundImageSize != mBackgroundImageSize) {
-                        mBackgroundImageSize = newBackgroundImageSize;
-                        setBackgroundImage(mBitmap, false);
-                    }
-                });
+        try {
+            setImageAdditionalScale(a.getFloat(R.styleable.BackgroundImageView_imageAdditionalScale,
+                    1.05f));
+        } finally {
+            a.recycle();
+        }
     }
 
     /**
@@ -79,48 +74,16 @@ public class BackgroundImageView extends ConstraintLayout {
      * @param showAnimation Whether or not to cross fade to the new image
      */
     public void setBackgroundImage(@Nullable Bitmap bitmap, boolean showAnimation) {
-        // Save the bitmap so that we can reset it when we resize
-        mBitmap = bitmap;
-
         if (bitmap == null) {
             mImageView.setImageBitmap(null, false);
             return;
         }
 
-        if (mBackgroundImageSize == 0) {
-            // We're not set up yet, wait for the OnLayoutChangeListener to set the correct size
-            return;
-        }
-
-        // STOPSHIP(b130576879) Rework this to not be so wasteful
-        // We need to scale it to a reasonable size, because if the image was small
-        // our blur radius would be way to large, comparably.
-        bitmap = Bitmap.createScaledBitmap(bitmap,
-                mBackgroundImageSize,
-                mBackgroundImageSize,
-                false);
-
-        if (bitmap != null) {
-            bitmap = ImageUtils.blur(getContext(), bitmap, mBackgroundBlurScale,
-                    mBackgroundBlurRadius);
-        }
-
-        if (bitmap == null) {
-            showAnimation = false;
-        }
-
+        bitmap = ImageUtils.blur(getContext(), bitmap, mBitmapTargetSize, mBitmapBlurPercent);
         mImageView.setImageBitmap(bitmap, showAnimation);
 
         invalidate();
         requestLayout();
-    }
-
-    /**
-     * Sets the image to display to a bitmap
-     * @param bitmap The image to show. It will be scaled to the correct size and blurred.
-     */
-    public void setBackgroundImage(@Nullable Bitmap bitmap) {
-        setBackgroundImage(bitmap, true);
     }
 
     /** Sets the background to a color */
@@ -129,15 +92,27 @@ public class BackgroundImageView extends ConstraintLayout {
     }
 
     /**
-     * Gets the desired size for an image to pass to {@link #setBackgroundImage(Bitmap, boolean)}
-     * If the image doesn't match this size, it will be scaled to it.
+     * Gets the desired size for an image to pass to {@link #setBackgroundImage}. That size is
+     * defined by R.integer.background_bitmap_target_size_px.
      */
     public int getDesiredBackgroundSize() {
-        return mBackgroundImageSize;
+        return mBitmapTargetSize;
     }
 
     /** Dims/undims the background image by 30% */
     public void setDimmed(boolean dim) {
-        mDarkeningScrim.setVisibility(dim ?  View.VISIBLE : View.GONE);
+        mDarkeningScrim.setVisibility(dim ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * Sets a scale to be applied on top of the scaling that was used to fit the
+     * image to the frame of the view.
+     *
+     * See {@link
+     * com.android.car.apps.common.CropAlignedImageView#setImageAdditionalScale(float)}
+     * for more details.
+     */
+    public void setImageAdditionalScale(float scale) {
+        mImageView.setImageAdditionalScale(scale);
     }
 }
