@@ -39,6 +39,7 @@ public abstract class IconToggleLineItem
     private final CharSequence mTitle;
     protected IconUpdateListener mIconUpdateListener;
     protected SwitchStateUpdateListener mSwitchStateUpdateListener;
+    private Switch mSwitchToggle;
 
     /**
      * Interface for enabling icon to be changed by the LineItem.
@@ -95,6 +96,7 @@ public abstract class IconToggleLineItem
         viewHolder.toggle.setChecked(isChecked());
         viewHolder.onUpdateIcon(getIcon());
         viewHolder.toggle.setOnTouchListener(mOnTouchListener);
+        mSwitchToggle = viewHolder.toggle;
         mIconUpdateListener = viewHolder;
         mSwitchStateUpdateListener = viewHolder;
     }
@@ -155,5 +157,9 @@ public abstract class IconToggleLineItem
     @Override
     public boolean isClickable() {
         return true;
+    }
+
+    public Switch getSwitch() {
+        return mSwitchToggle;
     }
 }
