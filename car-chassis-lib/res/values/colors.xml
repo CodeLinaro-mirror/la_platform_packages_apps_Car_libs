@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<!-- Copyright (C) 2015 The Android Open Source Project
+<!-- Copyright (C) 2019 The Android Open Source Project
 
      Licensed under the Apache License, Version 2.0 (the "License");
      you may not use this file except in compliance with the License.
@@ -14,16 +14,39 @@
      limitations under the License.
 -->
 <resources>
-    <color name="primary_text_color">#FFFFFFFF</color>
-    <color name="secondary_text_color">#90FFFFFF</color>
-    <color name="search_hint_text_color">#33FFFFFF</color>
+    <!-- General -->
 
-    <color name="toolbar_background_color">#E0000000</color>
+    <!-- Main text color (titles, text body, etc.) -->
+    <color name="car_ui_primary_text_color">#FFFFFFFF</color>
+    <!-- Text color used in subtitles or other secondary text blocks -->
+    <color name="car_ui_secondary_text_color">#90FFFFFF</color>
+    <!-- The ripple color. -->
+    <color name="car_ui_ripple_color">#27ffffff</color>
 
-    <color name="chassis_tab_selected_color">@color/chassis_tab_selected_color_light</color>
-    <color name="chassis_tab_selected_color_dark">#E2FFFFFF</color>
-    <color name="chassis_tab_selected_color_light">#FFFFFFFF</color>
-    <color name="chassis_tab_unselected_color">@color/chassis_tab_unselected_color_light</color>
-    <color name="chassis_tab_unselected_color_dark">#80FFFFFF</color>
-    <color name="chassis_tab_unselected_color_light">#90FFFFFF</color>
+    <!-- Tabs -->
+
+    <!-- Selected colors -->
+    <color name="car_ui_tab_selected_color">@color/car_ui_primary_text_color</color>
+    <!-- Normal colors -->
+    <color name="car_ui_tab_unselected_color">@color/car_ui_secondary_text_color</color>
+
+    <!-- Toolbar -->
+
+    <!-- Text color applied to the hint displayed inside the search box -->
+    <color name="car_ui_toolbar_search_hint_text_color">#33FFFFFF</color>
+    <!-- Toolbar background color -->
+    <color name="car_ui_toolbar_background_color">#E0000000</color>
+
+    <!--  Paged Recycler View  -->
+    <!-- The color of the scroll bar indicator in the PagedListView. -->
+    <color name="car_ui_scrollbar_thumb">#99ffffff</color>
+
+    <!-- Preferences -->
+
+    <color name="car_ui_preference_category_title_text_color">#ff60a8f0</color>
+    <color name="car_ui_preference_summary_text_color">#ffdadce0</color>
+    <color name="car_ui_preference_title_text_color">@android:color/white</color>
+    <color name="car_ui_preference_edit_text_dialog_message_text_color">#ffdadce0</color>
+
+    <color name="car_ui_preference_icon_color">@android:color/white</color>
 </resources>
