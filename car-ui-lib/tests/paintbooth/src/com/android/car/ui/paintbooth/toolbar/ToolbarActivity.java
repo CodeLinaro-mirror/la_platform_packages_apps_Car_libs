@@ -16,19 +16,21 @@
 package com.android.car.ui.paintbooth.toolbar;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 
+import com.android.car.ui.AlertDialogBuilder;
 import com.android.car.ui.paintbooth.R;
 import com.android.car.ui.recyclerview.CarUiRecyclerView;
 import com.android.car.ui.toolbar.MenuItem;
@@ -36,7 +38,9 @@ import com.android.car.ui.toolbar.TabLayout;
 import com.android.car.ui.toolbar.Toolbar;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ToolbarActivity extends Activity {
 
@@ -73,6 +77,16 @@ public class ToolbarActivity extends Activity {
             toolbar.setMenuItems(mMenuItems);
         }));
 
+        mButtons.add(Pair.create("MenuItem: Add untinted icon", v -> {
+            mMenuItems.add(new MenuItem.Builder(this)
+                    .setIcon(R.drawable.ic_tracklist)
+                    .setTinted(false)
+                    .setOnClickListener(i ->
+                            Toast.makeText(this, "Clicked", Toast.LENGTH_SHORT).show())
+                    .build());
+            toolbar.setMenuItems(mMenuItems);
+        }));
+
         Mutable<Integer> overflowCounter = new Mutable<>(1);
         mButtons.add(Pair.create("MenuItem: Add Overflow", v -> {
             mMenuItems.add(new MenuItem.Builder(this)
@@ -104,6 +118,29 @@ public class ToolbarActivity extends Activity {
             toolbar.setMenuItems(mMenuItems);
         }));
 
+        mButtons.add(Pair.create("MenuItem: Add icon and text", v -> {
+            mMenuItems.add(new MenuItem.Builder(this)
+                    .setIcon(R.drawable.ic_tracklist)
+                    .setTitle("Bar")
+                    .setShowIconAndTitle(true)
+                    .setOnClickListener(i ->
+                            Toast.makeText(this, "Clicked", Toast.LENGTH_SHORT).show())
+                    .build());
+            toolbar.setMenuItems(mMenuItems);
+        }));
+
+        mButtons.add(Pair.create("MenuItem: Add untinted icon and text", v -> {
+            mMenuItems.add(new MenuItem.Builder(this)
+                    .setIcon(R.drawable.ic_tracklist)
+                    .setTitle("Bar")
+                    .setShowIconAndTitle(true)
+                    .setTinted(false)
+                    .setOnClickListener(i ->
+                            Toast.makeText(this, "Clicked", Toast.LENGTH_SHORT).show())
+                    .build());
+            toolbar.setMenuItems(mMenuItems);
+        }));
+
         mButtons.add(Pair.create("MenuItem: Add activatable", v -> {
             mMenuItems.add(new MenuItem.Builder(this)
                     .setIcon(R.drawable.ic_tracklist)
@@ -114,26 +151,21 @@ public class ToolbarActivity extends Activity {
             toolbar.setMenuItems(mMenuItems);
         }));
 
-        mButtons.add(Pair.create("MenuItem: Toggle Visibility", v -> {
-            EditText textBox = new EditText(this);
-            textBox.setInputType(InputType.TYPE_CLASS_NUMBER);
-            new AlertDialog.Builder(this)
-                    .setView(textBox)
-                    .setTitle("Enter the index of the MenuItem to toggle")
-                    .setPositiveButton("Ok", (dialog, which) -> {
-                        try {
-                            MenuItem item = mMenuItems.get(
-                                    Integer.parseInt(textBox.getText().toString()));
-                            item.setVisible(!item.isVisible());
-                        } catch (NumberFormatException | IndexOutOfBoundsException e) {
-                            Toast.makeText(this, "Invalid index \""
-                                            + textBox.getText().toString()
-                                            + "\", valid range is 0 to " + (mMenuItems.size() - 1),
-                                    Toast.LENGTH_LONG).show();
-                        }
-                    })
-                    .show();
-        }));
+        mButtons.add(Pair.create("MenuItem: Toggle Visibility", v ->
+                getMenuItem(item -> item.setVisible(!item.isVisible()))));
+
+        final Drawable altIcon = getDrawable(R.drawable.ic_cut);
+        Map<MenuItem, Drawable> iconBackups = new HashMap<>();
+        mButtons.add(Pair.create("MenuItem: Toggle Icon", v ->
+                getMenuItem(item -> {
+                    Drawable currentIcon = item.getIcon();
+                    Drawable newIcon = altIcon;
+                    if (iconBackups.containsKey(item)) {
+                        newIcon = iconBackups.get(item);
+                    }
+                    item.setIcon(newIcon);
+                    iconBackups.put(item, currentIcon);
+                })));
 
         mButtons.add(Pair.create("MenuItem: Toggle show while searching", v ->
                 toolbar.setShowMenuItemsWhileSearching(!toolbar.getShowMenuItemsWhileSearching())));
@@ -174,14 +206,56 @@ public class ToolbarActivity extends Activity {
         mButtons.add(Pair.create("Toggle background", v ->
                 toolbar.setBackgroundShown(!toolbar.getBackgroundShown())));
 
-        mButtons.add(Pair.create("Show custom view", v ->
-                toolbar.setCustomView(R.layout.toolbar_custom_view)));
-
         mButtons.add(Pair.create("Add tab", v ->
                 toolbar.addTab(new TabLayout.Tab(getDrawable(R.drawable.ic_launcher), "Foo"))));
 
+        mButtons.add(Pair.create("Add tab with custom text", v -> {
+            SimpleTextWatcher textWatcher = new SimpleTextWatcher();
+            new AlertDialogBuilder(this)
+                    .setEditBox(null, textWatcher, null)
+                    .setTitle("Enter the text for the title")
+                    .setPositiveButton("Ok", (dialog, which) ->
+                            toolbar.addTab(new TabLayout.Tab(getDrawable(R.drawable.ic_launcher),
+                                    textWatcher.getText())))
+                    .show();
+        }));
+
+        Mutable<Boolean> showingLauncherIcon = new Mutable<>(false);
+        mButtons.add(Pair.create("Toggle search icon", v -> {
+            if (showingLauncherIcon.value) {
+                toolbar.setSearchIcon(0);
+            } else {
+                toolbar.setSearchIcon(R.drawable.ic_launcher);
+            }
+            showingLauncherIcon.value = !showingLauncherIcon.value;
+        }));
+
         CarUiRecyclerView prv = requireViewById(R.id.list);
         prv.setAdapter(mAdapter);
+    }
+
+    private void getMenuItem(MenuItem.OnClickListener listener) {
+        if (mMenuItems.size() == 1) {
+            listener.onClick(mMenuItems.get(0));
+            return;
+        }
+
+        SimpleTextWatcher textWatcher = new SimpleTextWatcher();
+        new AlertDialogBuilder(this)
+                .setEditBox("", textWatcher, null, InputType.TYPE_CLASS_NUMBER)
+                .setTitle("Enter the index of the MenuItem")
+                .setPositiveButton("Ok", (dialog, which) -> {
+                    try {
+                        MenuItem item = mMenuItems.get(Integer.parseInt(textWatcher.getText()));
+                        listener.onClick(item);
+                    } catch (NumberFormatException | IndexOutOfBoundsException e) {
+                        Toast.makeText(this, "Invalid index \""
+                                        + textWatcher.getText()
+                                        + "\", valid range is 0 to " + (mMenuItems.size() - 1),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
     }
 
     private static class ViewHolder extends CarUiRecyclerView.ViewHolder {
@@ -220,15 +294,38 @@ public class ToolbarActivity extends Activity {
     };
 
     /** For changing values from lambdas */
-    public static final class Mutable<E> {
+    private static final class Mutable<E> {
         public E value;
 
-        public Mutable() {
+        Mutable() {
             value = null;
         }
 
-        public Mutable(E value) {
+        Mutable(E value) {
             this.value = value;
+        }
+    }
+
+    /** Used for getting text from a dialog. */
+    private static final class SimpleTextWatcher implements TextWatcher {
+
+        private String mValue;
+
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+        }
+
+        @Override
+        public void afterTextChanged(Editable s) {
+            mValue = s.toString();
+        }
+
+        public String getText() {
+            return mValue;
         }
     }
 }
