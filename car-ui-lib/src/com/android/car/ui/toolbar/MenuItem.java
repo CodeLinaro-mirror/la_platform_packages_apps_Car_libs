@@ -19,8 +19,10 @@ import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.view.View;
+import android.widget.Toast;
 
 import com.android.car.ui.R;
+import com.android.car.ui.utils.CarUxRestrictionsUtil;
 
 /**
  * Represents a button to display in the {@link Toolbar}.
@@ -51,6 +53,7 @@ public class MenuItem {
     @CarUxRestrictions.CarUxRestrictionsInfo
     private final int mUxRestrictions;
 
+    private CarUxRestrictions mCurrentRestrictions;
     private Listener mListener;
     private CharSequence mTitle;
     private Drawable mIcon;
@@ -77,6 +80,8 @@ public class MenuItem {
         mShowIconAndTitle = builder.mShowIconAndTitle;
         mIsTinted = builder.mIsTinted;
         mUxRestrictions = builder.mUxRestrictions;
+
+        mCurrentRestrictions = CarUxRestrictionsUtil.getInstance(mContext).getCurrentRestrictions();
     }
 
     private void update() {
@@ -203,10 +208,41 @@ public class MenuItem {
         update();
     }
 
+    /* package */ void setUxRestrictions(CarUxRestrictions restrictions) {
+        boolean wasRestricted = isRestricted();
+        mCurrentRestrictions = restrictions;
+
+        if (isRestricted() != wasRestricted) {
+            update();
+        }
+    }
+
+    /* package */ boolean isRestricted() {
+        return CarUxRestrictionsUtil.isRestricted(mUxRestrictions, mCurrentRestrictions);
+    }
+
     /** Calls the {@link OnClickListener}. */
     public void performClick() {
-        if (mListener != null) {
-            mListener.performClick();
+        if (!isEnabled() || !isVisible()) {
+            return;
+        }
+
+        if (isRestricted()) {
+            Toast.makeText(mContext,
+                    R.string.car_ui_restricted_while_driving, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (isActivatable()) {
+            setActivated(!isActivated());
+        }
+
+        if (isCheckable()) {
+            setChecked(!isChecked());
+        }
+
+        if (mOnClickListener != null) {
+            mOnClickListener.onClick(this);
         }
     }
 
@@ -229,7 +265,9 @@ public class MenuItem {
 
     /** Sets the Icon of this MenuItem to a drawable resource. */
     public void setIcon(int resId) {
-        setIcon(mContext.getDrawable(resId));
+        setIcon(resId == 0
+                ? null
+                : mContext.getDrawable(resId));
     }
 
     /** Returns if this is the search MenuItem, which has special behavior when searching */
@@ -300,7 +338,19 @@ public class MenuItem {
          * <p>The icon's color and size will be changed to match the other MenuItems.
          */
         public Builder setIcon(int resId) {
-            mIcon = mContext.getDrawable(resId);
+            mIcon = resId == 0
+                    ? null
+                    : mContext.getDrawable(resId);
+            return this;
+        }
+
+        /**
+         * Sets the icon to a drawable.
+         *
+         * <p>The icon's color and size will be changed to match the other MenuItems.
+         */
+        public Builder setIcon(Drawable icon) {
+            mIcon = icon;
             return this;
         }
 
@@ -466,9 +516,6 @@ public class MenuItem {
     interface Listener {
         /** Called when the MenuItem is changed. For use only by {@link Toolbar} */
         void onMenuItemChanged();
-
-        /** Called when {@link MenuItem#performClick()} is called */
-        void performClick();
     }
 
     void setListener(Listener listener) {
