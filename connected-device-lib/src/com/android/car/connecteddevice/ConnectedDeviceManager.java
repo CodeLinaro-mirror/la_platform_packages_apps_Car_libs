@@ -93,6 +93,10 @@ public class ConnectedDeviceManager {
     private final Map<String, InternalConnectedDevice> mConnectedDevices =
             new ConcurrentHashMap<>();
 
+    // recipientId -> (deviceId -> message bytes)
+    private final Map<UUID, Map<String, byte[]>> mRecipientMissedMessages =
+            new ConcurrentHashMap<>();
+
     // Recipient ids that received multiple callback registrations indicate that the recipient id
     // has been compromised. Another party now has access the messages intended for that recipient.
     // As a safeguard, that recipient id will be added to this list and blocked from further
@@ -102,6 +106,13 @@ public class ConnectedDeviceManager {
     private final Lock mLock = new ReentrantLock();
     @GuardedBy("mLock")
     private volatile boolean mIsConnectingToUserDevice = false;
+
+    @GuardedBy("mLock")
+    private volatile boolean mIsStarted = false;
+
+    // True if a request to connect came in before manager has started.
+    @GuardedBy("mLock")
+    private volatile boolean mHasDelayedConnectionRequest = false;
 
     private String mNameForAssociation;
 
@@ -179,11 +190,32 @@ public class ConnectedDeviceManager {
         logd(TAG, "Starting ConnectedDeviceManager.");
         //mCentralManager.start();
         mPeripheralManager.start();
+        boolean hasDelayedRequest = false;
+        mLock.lock();
+        try {
+            mIsStarted = true;
+            hasDelayedRequest = mHasDelayedConnectionRequest;
+            mHasDelayedConnectionRequest = false;
+        } finally {
+            mLock.unlock();
+        }
+
+        if (hasDelayedRequest) {
+            connectToActiveUserDevice();
+        }
     }
 
     /** Clean up internal processes and disconnect any active connections. */
     public void cleanup() {
         logd(TAG, "Cleaning up ConnectedDeviceManager.");
+        mLock.lock();
+        try {
+            mIsStarted = false;
+            mHasDelayedConnectionRequest = false;
+            mIsConnectingToUserDevice = false;
+        } finally {
+            mLock.unlock();
+        }
         mCentralManager.stop();
         mPeripheralManager.stop();
         mDeviceCallbacks.clear();
@@ -229,6 +261,10 @@ public class ConnectedDeviceManager {
     public void connectToActiveUserDevice() {
         mLock.lock();
         try {
+            if (!mIsStarted) {
+                mHasDelayedConnectionRequest = true;
+                return;
+            }
             if (mIsConnectingToUserDevice) {
                 // Already connecting, no further action needed.
                 return;
@@ -313,6 +349,12 @@ public class ConnectedDeviceManager {
         ThreadSafeCallbacks<DeviceCallback> newCallbacks = new ThreadSafeCallbacks<>();
         newCallbacks.add(callback, executor);
         recipientCallbacks.put(recipientId, newCallbacks);
+
+        byte[] message = popMissedMessage(recipientId, device.getDeviceId());
+        if (message != null) {
+            newCallbacks.invoke(deviceCallback ->
+                    deviceCallback.onMessageReceived(device, message));
+        }
     }
 
     private void notifyOfBlacklisting(@NonNull ConnectedDevice device, @NonNull UUID recipientId,
@@ -321,6 +363,32 @@ public class ConnectedDeviceManager {
                 + "recipient id is no longer secure and has been blocked from future use.");
         executor.execute(() ->
                 callback.onDeviceError(device, DEVICE_ERROR_INSECURE_RECIPIENT_ID_DETECTED));
+    }
+
+    private void saveMissedMessage(@NonNull String deviceId, @NonNull UUID recipientId,
+            @NonNull byte[] message) {
+        // Store last message in case recipient registers callbacks in the future.
+        mRecipientMissedMessages.putIfAbsent(recipientId, new HashMap<>());
+        mRecipientMissedMessages.get(recipientId).putIfAbsent(deviceId, message);
+    }
+
+    /**
+     * Remove the last message sent for this device prior to a {@link DeviceCallback} being
+     * registered.
+     *
+     * @param recipientId Recipient's id
+     * @param deviceId Device id
+     * @return The last missed {@code byte[]} of the message, or {@code null} if no messages were
+     *         missed.
+     */
+    @Nullable
+    private byte[] popMissedMessage(@NonNull UUID recipientId, @NonNull String deviceId) {
+        Map<String, byte[]> missedMessages = mRecipientMissedMessages.get(recipientId);
+        if (missedMessages == null) {
+            return null;
+        }
+
+        return missedMessages.remove(deviceId);
     }
 
     /**
@@ -509,14 +577,17 @@ public class ConnectedDeviceManager {
                     + "recipient " + message.getRecipient() + ".");
             return;
         }
+        UUID recipientId = message.getRecipient();
         Map<UUID, ThreadSafeCallbacks<DeviceCallback>> deviceCallbacks =
                 mDeviceCallbacks.get(deviceId);
         if (deviceCallbacks == null) {
+            saveMissedMessage(deviceId, recipientId, message.getMessage());
             return;
         }
         ThreadSafeCallbacks<DeviceCallback> recipientCallbacks =
-                deviceCallbacks.get(message.getRecipient());
+                deviceCallbacks.get(recipientId);
         if (recipientCallbacks == null) {
+            saveMissedMessage(deviceId, recipientId, message.getMessage());
             return;
         }
 
