@@ -62,13 +62,25 @@ public class ToolbarActivity extends Activity {
                     return false;
                 });
 
-        mMenuItems.add(
-                MenuItem.Builder.createSearch(this, i -> toolbar.setState(Toolbar.State.SEARCH)));
+        mMenuItems.add(MenuItem.builder(this)
+                .setToSearch()
+                .setOnClickListener(i -> toolbar.setState(Toolbar.State.SEARCH))
+                .build());
 
         toolbar.setMenuItems(mMenuItems);
 
-        mButtons.add(Pair.create(getString(R.string.toolbar_change_title),
-                v -> toolbar.setTitle(toolbar.getTitle() + " X")));
+        mButtons.add(Pair.create("Toggle progress bar", v -> {
+            if (toolbar.getProgressBar().getVisibility() == View.GONE) {
+                toolbar.showProgressBar();
+                Toast.makeText(this, "showing progress bar", Toast.LENGTH_SHORT).show();
+            } else {
+                toolbar.hideProgressBar();
+                Toast.makeText(this, "hiding progress bar", Toast.LENGTH_SHORT).show();
+            }
+        }));
+
+        mButtons.add(Pair.create("Change title", v ->
+                toolbar.setTitle(toolbar.getTitle() + " X")));
 
         mButtons.add(Pair.create(getString(R.string.toolbar_set_xml_resource), v -> {
             mMenuItems.clear();
@@ -76,9 +88,11 @@ public class ToolbarActivity extends Activity {
         }));
 
         mButtons.add(Pair.create(getString(R.string.toolbar_add_icon), v -> {
-            mMenuItems.add(MenuItem.Builder.createSettings(
-                    this, i -> Toast.makeText(this, "Clicked",
-                            Toast.LENGTH_SHORT).show()));
+            mMenuItems.add(MenuItem.builder(this)
+                    .setToSettings()
+                    .setOnClickListener(i -> Toast.makeText(this, "Clicked",
+                            Toast.LENGTH_SHORT).show())
+                    .build());
             toolbar.setMenuItems(mMenuItems);
         }));
 
