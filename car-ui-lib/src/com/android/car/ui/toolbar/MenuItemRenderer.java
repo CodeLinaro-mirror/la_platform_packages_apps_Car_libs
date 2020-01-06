@@ -80,8 +80,8 @@ class MenuItemRenderer implements MenuItem.Listener {
         }
     }
 
-    void setUxRestrictions(CarUxRestrictions restrictions) {
-        mMenuItem.setUxRestrictions(restrictions);
+    void setCarUxRestrictions(CarUxRestrictions restrictions) {
+        mMenuItem.setCarUxRestrictions(restrictions);
     }
 
     @Override
@@ -109,6 +109,8 @@ class MenuItemRenderer implements MenuItem.Listener {
         if (mView == null) {
             return;
         }
+
+        mView.setId(mMenuItem.getId());
 
         boolean hasIcon = mMenuItem.getIcon() != null;
         boolean hasText = !TextUtils.isEmpty(mMenuItem.getTitle());
@@ -208,9 +210,11 @@ class MenuItemRenderer implements MenuItem.Listener {
 
         TypedArray a = c.obtainStyledAttributes(attrs, R.styleable.CarUiToolbarMenuItem);
         try {
-            int id = a.getResourceId(R.styleable.CarUiToolbarMenuItem_id, 0);
+            int id = a.getResourceId(R.styleable.CarUiToolbarMenuItem_id, View.NO_ID);
             String title = a.getString(R.styleable.CarUiToolbarMenuItem_title);
             Drawable icon = a.getDrawable(R.styleable.CarUiToolbarMenuItem_icon);
+            boolean isSearch = a.getBoolean(R.styleable.CarUiToolbarMenuItem_search, false);
+            boolean isSettings = a.getBoolean(R.styleable.CarUiToolbarMenuItem_settings, false);
             boolean tinted = a.getBoolean(R.styleable.CarUiToolbarMenuItem_tinted, true);
             boolean visible = a.getBoolean(R.styleable.CarUiToolbarMenuItem_visible, true);
             boolean showIconAndTitle = a.getBoolean(
@@ -264,6 +268,14 @@ class MenuItemRenderer implements MenuItem.Listener {
                     .setVisible(visible)
                     .setShowIconAndTitle(showIconAndTitle)
                     .setDisplayBehavior(displayBehavior);
+
+            if (isSearch) {
+                builder.setToSearch();
+            }
+
+            if (isSettings) {
+                builder.setToSettings();
+            }
 
             if (checkable || checkedExists) {
                 builder.setChecked(checked);
