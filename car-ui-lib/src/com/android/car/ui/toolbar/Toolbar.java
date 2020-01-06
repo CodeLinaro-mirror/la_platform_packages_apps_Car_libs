@@ -32,6 +32,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
@@ -147,6 +148,11 @@ public class Toolbar extends FrameLayout {
     private boolean mLogoFillsNavIconSpace;
     private boolean mEatingTouch = false;
     private boolean mEatingHover = false;
+    private ProgressBar mProgressBar;
+    private MenuItem.Listener mOverflowItemListener = () -> {
+        createOverflowDialog();
+        setState(getState());
+    };
 
     public Toolbar(Context context) {
         this(context, null);
@@ -202,6 +208,7 @@ public class Toolbar extends FrameLayout {
             mTitleLogoContainer = requireViewById(R.id.car_ui_toolbar_title_logo_container);
             mTitleLogo = requireViewById(R.id.car_ui_toolbar_title_logo);
             mSearchView = requireViewById(R.id.car_ui_toolbar_search_view);
+            mProgressBar = requireViewById(R.id.car_ui_toolbar_progress_bar);
 
             mTitle.setText(a.getString(R.styleable.CarUiToolbar_title));
             setLogo(a.getResourceId(R.styleable.CarUiToolbar_logo, 0));
@@ -389,7 +396,7 @@ public class Toolbar extends FrameLayout {
     private final CarUxRestrictionsUtil.OnUxRestrictionsChangedListener
             mOnUxRestrictionsChangedListener = restrictions -> {
                 for (MenuItemRenderer renderer : mMenuItemRenderers) {
-                    renderer.setUxRestrictions(restrictions);
+                    renderer.setCarUxRestrictions(restrictions);
                 }
             };
 
@@ -518,6 +525,15 @@ public class Toolbar extends FrameLayout {
     }
 
     /**
+     * Sets the visibility state for the search icon.
+     *
+     * @param visibility One of VISIBLE, INVISIBLE, GONE
+     */
+    public void setSearchIconVisibility(int visibility) {
+        mSearchView.setIconVisibility(visibility);
+    }
+
+    /**
      * Sets the icon to display in the search box.
      *
      * <p>The icon will be lost on configuration change, make sure to set it in onCreate() or
@@ -600,10 +616,7 @@ public class Toolbar extends FrameLayout {
         for (MenuItem item : mMenuItems) {
             if (item.getDisplayBehavior() == MenuItem.DisplayBehavior.NEVER) {
                 mOverflowItems.add(item);
-                item.setListener(() -> {
-                    createOverflowDialog();
-                    setState(getState());
-                });
+                item.setListener(mOverflowItemListener);
             } else {
                 MenuItemRenderer renderer = new MenuItemRenderer(item, mMenuItemsContainer);
                 mMenuItemRenderers.add(renderer);
@@ -717,8 +730,7 @@ public class Toolbar extends FrameLayout {
     /**
      * Set whether or not to show the {@link MenuItem MenuItems} while searching. Default false.
      * Even if this is set to true, the {@link MenuItem} created by
-     * {@link MenuItem.Builder#createSearch(Context, MenuItem.OnClickListener)} will still be
-     * hidden.
+     * {@link MenuItem.Builder#setToSearch()} will still be hidden.
      */
     public void setShowMenuItemsWhileSearching(boolean showMenuItems) {
         mShowMenuItemsWhileSearching = showMenuItems;
@@ -918,5 +930,20 @@ public class Toolbar extends FrameLayout {
     /** Unregisters a new {@link OnTabSelectedListener} from the list of listeners. */
     public boolean unregisterOnBackListener(OnBackListener listener) {
         return mOnBackListeners.remove(listener);
+    }
+
+    /** Shows the progress bar */
+    public void showProgressBar() {
+        mProgressBar.setVisibility(View.VISIBLE);
+    }
+
+    /** Hides the progress bar */
+    public void hideProgressBar() {
+        mProgressBar.setVisibility(View.GONE);
+    }
+
+    /** Returns the progress bar */
+    public ProgressBar getProgressBar() {
+        return mProgressBar;
     }
 }
