@@ -18,6 +18,9 @@
   <!-- Application name [CHAR LIMIT=30] -->
   <string name="app_name" translatable="false">Paint Booth (Gerrit)</string>
 
+  <!-- Description of the CurrentActivityService. -->
+  <string name="current_activity_service_description">Shows the current activity</string>
+
   <!-- Strings for Preference Samples -->
   <eat-comment/>
 
@@ -55,6 +58,11 @@
   <eat-comment/>
   <!-- Category title for preferences with widgets [CHAR_LIMIT=12]-->
   <string name="widgets">Widgets</string>
+
+  <!-- Title of a two action preference [CHAR_LIMIT=31]-->
+  <string name="title_twoaction_preference">TwoAction preference</string>
+  <!-- Summary of a two action preference [CHAR_LIMIT=70]-->
+  <string name="summary_twoaction_preference">A widget should be visible on the right</string>
 
   <!-- Title of a checkbox preference [CHAR_LIMIT=31]-->
   <string name="title_checkbox_preference">Checkbox preference</string>
@@ -194,8 +202,8 @@
   <!-- Text for toggle logo button [CHAR_LIMIT=19]-->
   <string name="toolbar_toggle_logo">Toggle logo</string>
 
-  <!-- Text for toggle state button [CHAR_LIMIT=20]-->
-  <string name="toolbar_toggle_state">Toggle state</string>
+  <!-- Text for cycle state button [CHAR_LIMIT=20]-->
+  <string name="toolbar_cycle_state">Cycle state</string>
 
   <!-- Text for toggle search hint button [CHAR_LIMIT=30]-->
   <string name="toolbar_toggle_search_hint">Toggle search hint</string>
@@ -251,5 +259,5 @@
   <string name="widget_checkbox_text">I\'m a check box</string>
   <!-- Text for switch [CHAR_LIMIT=25]-->
   <string name="widget_switch_text">I\'m a switch</string>
-  
+
 </resources>

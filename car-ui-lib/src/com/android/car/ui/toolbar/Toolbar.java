@@ -20,9 +20,6 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.drawable.Drawable;
-import android.os.Parcel;
-import android.os.Parcelable;
-import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -49,7 +46,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * A toolbar for Android Automotive OS apps.
@@ -91,12 +90,21 @@ public class Toolbar extends FrameLayout {
     /** Search listener */
     public interface OnSearchListener {
         /**
-         * Invoked when the user submits a search query.
+         * Invoked when the user edits a search query.
          *
          * <p>This is called for every letter the user types, and also empty strings if the user
          * erases everything.
          */
         void onSearch(String query);
+    }
+
+    /** Search completed listener */
+    public interface OnSearchCompletedListener {
+        /**
+         * Invoked when the user submits a search query by clicking the keyboard's search / done
+         * button.
+         */
+        void onSearchCompleted();
     }
 
     private static final String TAG = "CarUiToolbar";
@@ -118,6 +126,11 @@ public class Toolbar extends FrameLayout {
          * In the SEARCH state, only the back button and the search bar will be visible.
          */
         SEARCH,
+        /**
+         * In the EDIT state, the search bar will look like a regular text box, but will be
+         * functionally identical to the SEARCH state.
+         */
+        EDIT,
     }
 
     private final boolean mIsTabsInSecondRow;
@@ -130,11 +143,21 @@ public class Toolbar extends FrameLayout {
     private ViewGroup mTitleLogoContainer;
     private TabLayout mTabLayout;
     private LinearLayout mMenuItemsContainer;
-    private final MenuItem mOverflowButton;
+    private FrameLayout mSearchViewContainer;
+    private SearchView mSearchView;
+
+    // Cached values that we will send to views when they are inflated
+    private CharSequence mSearchHint;
+    private Drawable mSearchIcon;
+    private String mSearchQuery;
+    private final Set<OnSearchListener> mOnSearchListeners = new HashSet<>();
+    private final Set<OnSearchCompletedListener> mOnSearchCompletedListeners = new HashSet<>();
+
     private final Set<OnBackListener> mOnBackListeners = new HashSet<>();
     private final Set<OnTabSelectedListener> mOnTabSelectedListeners = new HashSet<>();
     private final Set<OnHeightChangedListener> mOnHeightChangedListeners = new HashSet<>();
-    private SearchView mSearchView;
+
+    private final MenuItem mOverflowButton;
     private boolean mHasLogo = false;
     private boolean mShowMenuItemsWhileSearching;
     private State mState = State.HOME;
@@ -143,9 +166,12 @@ public class Toolbar extends FrameLayout {
     private List<MenuItem> mMenuItems = Collections.emptyList();
     private List<MenuItem> mOverflowItems = new ArrayList<>();
     private final List<MenuItemRenderer> mMenuItemRenderers = new ArrayList<>();
+    private CompletableFuture<Void> mMenuItemViewsFuture;
+    private int mMenuItemsXmlId = 0;
     private AlertDialog mOverflowDialog;
     private boolean mNavIconSpaceReserved;
     private boolean mLogoFillsNavIconSpace;
+    private boolean mShowLogo;
     private boolean mEatingTouch = false;
     private boolean mEatingHover = false;
     private ProgressBar mProgressBar;
@@ -194,6 +220,8 @@ public class Toolbar extends FrameLayout {
                     R.bool.car_ui_toolbar_nav_icon_reserve_space);
             mLogoFillsNavIconSpace = context.getResources().getBoolean(
                     R.bool.car_ui_toolbar_logo_fills_nav_icon_space);
+            mShowLogo = context.getResources().getBoolean(
+                    R.bool.car_ui_toolbar_show_logo);
 
             LayoutInflater inflater = (LayoutInflater) context
                     .getSystemService(Context.LAYOUT_INFLATER_SERVICE);
@@ -207,7 +235,7 @@ public class Toolbar extends FrameLayout {
             mTitle = requireViewById(R.id.car_ui_toolbar_title);
             mTitleLogoContainer = requireViewById(R.id.car_ui_toolbar_title_logo_container);
             mTitleLogo = requireViewById(R.id.car_ui_toolbar_title_logo);
-            mSearchView = requireViewById(R.id.car_ui_toolbar_search_view);
+            mSearchViewContainer = requireViewById(R.id.car_ui_toolbar_search_view_container);
             mProgressBar = requireViewById(R.id.car_ui_toolbar_progress_bar);
 
             mTitle.setText(a.getString(R.styleable.CarUiToolbar_title));
@@ -266,16 +294,6 @@ public class Toolbar extends FrameLayout {
                 }
             }
         });
-
-        mOverflowButton.setOnClickListener(v -> {
-            if (mOverflowDialog == null) {
-                if (Log.isLoggable(TAG, Log.ERROR)) {
-                    Log.e(TAG, "Overflow dialog was null when trying to show it!");
-                }
-            } else {
-                mOverflowDialog.show();
-            }
-        });
     }
 
     /**
@@ -304,93 +322,6 @@ public class Toolbar extends FrameLayout {
      */
     public boolean isTabsInSecondRow() {
         return mIsTabsInSecondRow;
-    }
-
-    @Override
-    public Parcelable onSaveInstanceState() {
-        Parcelable superState = super.onSaveInstanceState();
-        SavedState ss = new SavedState(superState);
-        ss.mTitle = getTitle();
-        ss.mNavButtonMode = getNavButtonMode();
-        ss.mSearchHint = getSearchHint();
-        ss.mBackgroundShown = getBackgroundShown();
-        ss.mShowMenuItemsWhileSearching = getShowMenuItemsWhileSearching();
-        ss.mState = getState();
-        return ss;
-    }
-
-    @Override
-    public void onRestoreInstanceState(Parcelable state) {
-        if (!(state instanceof SavedState)) {
-            Log.w(TAG, "onRestoreInstanceState called with an unsupported state");
-            super.onRestoreInstanceState(state);
-        } else {
-            SavedState ss = (SavedState) state;
-            super.onRestoreInstanceState(ss.getSuperState());
-            setTitle(ss.mTitle);
-            setNavButtonMode(ss.mNavButtonMode);
-            setSearchHint(ss.mSearchHint);
-            setBackgroundShown(ss.mBackgroundShown);
-            setShowMenuItemsWhileSearching(ss.mShowMenuItemsWhileSearching);
-            setState(ss.mState);
-        }
-    }
-
-    private static class SavedState extends BaseSavedState {
-        private CharSequence mTitle;
-        private State mState;
-        private NavButtonMode mNavButtonMode;
-        private CharSequence mSearchHint;
-        private boolean mBackgroundShown;
-        private boolean mShowMenuItemsWhileSearching;
-
-        SavedState(Parcelable in) {
-            super(in);
-        }
-
-        SavedState(Parcel in) {
-            super(in);
-            mTitle = readCharSequence(in);
-            mNavButtonMode = NavButtonMode.valueOf(in.readString());
-            mSearchHint = readCharSequence(in);
-            mBackgroundShown = in.readInt() != 0;
-            mShowMenuItemsWhileSearching = in.readInt() != 0;
-            mState = State.valueOf(in.readString());
-        }
-
-        @Override
-        public void writeToParcel(Parcel out, int flags) {
-            super.writeToParcel(out, flags);
-            writeCharSequence(out, mTitle);
-            out.writeString(mNavButtonMode.name());
-            writeCharSequence(out, mSearchHint);
-            out.writeInt(mBackgroundShown ? 1 : 0);
-            out.writeInt(mShowMenuItemsWhileSearching ? 1 : 0);
-            out.writeString(mState.name());
-        }
-
-        public static final Parcelable.Creator<SavedState> CREATOR =
-                new Parcelable.Creator<SavedState>() {
-                    @Override
-                    public SavedState createFromParcel(Parcel in) {
-                        return new SavedState(in);
-                    }
-
-                    @Override
-                    public SavedState[] newArray(int size) {
-                        return new SavedState[size];
-                    }
-                };
-
-        /** Replacement of hidden Parcel#readCharSequence(Parcel) */
-        private static CharSequence readCharSequence(Parcel in) {
-            return TextUtils.CHAR_SEQUENCE_CREATOR.createFromParcel(in);
-        }
-
-        /** Replacement of hidden Parcel#writeCharSequence(Parcel, CharSequence) */
-        private static void writeCharSequence(Parcel dest, CharSequence val) {
-            TextUtils.writeToParcel(val, dest, 0);
-        }
     }
 
     private final CarUxRestrictionsUtil.OnUxRestrictionsChangedListener
@@ -489,6 +420,10 @@ public class Toolbar extends FrameLayout {
      * will be displayed next to the title.
      */
     public void setLogo(Drawable drawable) {
+        if (!mShowLogo) {
+            // If no logo should be shown then we act as if we never received one.
+            return;
+        }
         if (drawable != null) {
             mLogoInNavIconSpace.setImageDrawable(drawable);
             mTitleLogo.setImageDrawable(drawable);
@@ -500,18 +435,23 @@ public class Toolbar extends FrameLayout {
     }
 
     /** Sets the hint for the search bar. */
-    public void setSearchHint(int resId) {
-        mSearchView.setHint(resId);
+    public void setSearchHint(@StringRes int resId) {
+        setSearchHint(getContext().getString(resId));
     }
 
     /** Sets the hint for the search bar. */
     public void setSearchHint(CharSequence hint) {
-        mSearchView.setHint(hint);
+        if (!Objects.equals(hint, mSearchHint)) {
+            mSearchHint = hint;
+            if (mSearchView != null) {
+                mSearchView.setHint(mSearchHint);
+            }
+        }
     }
 
     /** Gets the search hint */
     public CharSequence getSearchHint() {
-        return mSearchView.getHint();
+        return mSearchHint;
     }
 
     /**
@@ -520,17 +460,8 @@ public class Toolbar extends FrameLayout {
      * <p>The icon will be lost on configuration change, make sure to set it in onCreate() or
      * a similar place.
      */
-    public void setSearchIcon(int resId) {
-        mSearchView.setIcon(resId);
-    }
-
-    /**
-     * Sets the visibility state for the search icon.
-     *
-     * @param visibility One of VISIBLE, INVISIBLE, GONE
-     */
-    public void setSearchIconVisibility(int visibility) {
-        mSearchView.setIconVisibility(visibility);
+    public void setSearchIcon(@DrawableRes int resId) {
+        setSearchIcon(getContext().getDrawable(resId));
     }
 
     /**
@@ -540,7 +471,12 @@ public class Toolbar extends FrameLayout {
      * a similar place.
      */
     public void setSearchIcon(Drawable d) {
-        mSearchView.setIcon(d);
+        if (!Objects.equals(d, mSearchIcon)) {
+            mSearchIcon = d;
+            if (mSearchView != null) {
+                mSearchView.setIcon(mSearchIcon);
+            }
+        }
     }
 
     /**
@@ -593,10 +529,7 @@ public class Toolbar extends FrameLayout {
         return super.getBackground() != null;
     }
 
-    /**
-     * Sets the {@link MenuItem Menuitems} to display.
-     */
-    public void setMenuItems(@Nullable List<MenuItem> items) {
+    private void setMenuItemsInternal(@Nullable List<MenuItem> items) {
         if (items == null) {
             items = Collections.emptyList();
         }
@@ -613,6 +546,7 @@ public class Toolbar extends FrameLayout {
         mMenuItemRenderers.clear();
         mMenuItemsContainer.removeAllViews();
 
+        List<CompletableFuture<View>> viewFutures = new ArrayList<>();
         for (MenuItem item : mMenuItems) {
             if (item.getDisplayBehavior() == MenuItem.DisplayBehavior.NEVER) {
                 mOverflowItems.add(item);
@@ -620,23 +554,48 @@ public class Toolbar extends FrameLayout {
             } else {
                 MenuItemRenderer renderer = new MenuItemRenderer(item, mMenuItemsContainer);
                 mMenuItemRenderers.add(renderer);
-                mMenuItemsContainer.addView(renderer.createView());
+                viewFutures.add(renderer.createView());
             }
         }
 
-        MenuItemRenderer renderer = new MenuItemRenderer(mOverflowButton, mMenuItemsContainer);
-        mMenuItemRenderers.add(renderer);
-        mMenuItemsContainer.addView(renderer.createView());
+        if (!mOverflowItems.isEmpty()) {
+            MenuItemRenderer renderer = new MenuItemRenderer(mOverflowButton, mMenuItemsContainer);
+            mMenuItemRenderers.add(renderer);
+            viewFutures.add(renderer.createView());
+            createOverflowDialog();
+        }
 
-        createOverflowDialog();
+        if (mMenuItemViewsFuture != null) {
+            mMenuItemViewsFuture.cancel(false);
+        }
+
+        mMenuItemViewsFuture = CompletableFuture.allOf(
+            viewFutures.toArray(new CompletableFuture[0]));
+        mMenuItemViewsFuture.thenRunAsync(() -> {
+            for (CompletableFuture<View> future : viewFutures) {
+                mMenuItemsContainer.addView(future.join());
+            }
+            mMenuItemViewsFuture = null;
+        }, getContext().getMainExecutor());
 
         setState(mState);
     }
 
     /**
+     * Sets the {@link MenuItem Menuitems} to display.
+     */
+    public void setMenuItems(@Nullable List<MenuItem> items) {
+        mMenuItemsXmlId = 0;
+        setMenuItemsInternal(items);
+    }
+
+    /**
      * Sets the {@link MenuItem Menuitems} to display to a list defined in XML.
      *
-     * The XML file must have one <MenuItems> tag, with a variable number of <MenuItem>
+     * <p>If this method is called twice with the same argument (and {@link #setMenuItems(List)}
+     * wasn't called), nothing will happen the second time, even if the MenuItems were changed.
+     *
+     * <p>The XML file must have one <MenuItems> tag, with a variable number of <MenuItem>
      * child tags. See CarUiToolbarMenuItem in CarUi's attrs.xml for a list of available attributes.
      *
      * Example:
@@ -660,8 +619,13 @@ public class Toolbar extends FrameLayout {
      * @return The MenuItems that were loaded from XML.
      */
     public List<MenuItem> setMenuItems(@XmlRes int resId) {
+        if (mMenuItemsXmlId != 0 && mMenuItemsXmlId == resId) {
+            return mMenuItems;
+        }
+
+        mMenuItemsXmlId = resId;
         List<MenuItem> menuItems = MenuItemRenderer.readMenuItemList(getContext(), resId);
-        setMenuItems(menuItems);
+        setMenuItemsInternal(menuItems);
         return menuItems;
     }
 
@@ -746,7 +710,16 @@ public class Toolbar extends FrameLayout {
      * Sets the search query.
      */
     public void setSearchQuery(String query) {
-        mSearchView.setSearchQuery(query);
+        if (!Objects.equals(mSearchQuery, query)) {
+            mSearchQuery = query;
+            if (mSearchView != null) {
+                mSearchView.setSearchQuery(query);
+            } else {
+                for (OnSearchListener listener : mOnSearchListeners) {
+                    listener.onSearch(query);
+                }
+            }
+        }
     }
 
     /**
@@ -755,6 +728,23 @@ public class Toolbar extends FrameLayout {
      */
     public void setState(State state) {
         mState = state;
+
+        if (mSearchView == null && (state == State.SEARCH || state == State.EDIT)) {
+            SearchView searchView = new SearchView(getContext());
+            searchView.setHint(mSearchHint);
+            searchView.setIcon(mSearchIcon);
+            searchView.setSearchListeners(mOnSearchListeners);
+            searchView.setSearchCompletedListeners(mOnSearchCompletedListeners);
+            searchView.setSearchQuery(mSearchQuery);
+            searchView.setVisibility(View.GONE);
+
+            FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            mSearchViewContainer.addView(searchView, layoutParams);
+
+            mSearchView = searchView;
+        }
 
         for (MenuItemRenderer renderer : mMenuItemRenderers) {
             renderer.setToolbarState(mState);
@@ -818,9 +808,17 @@ public class Toolbar extends FrameLayout {
                 ? VISIBLE : GONE);
         mTabLayout.setVisibility(state == State.HOME && hasTabs ? VISIBLE : GONE);
 
-        mSearchView.setVisibility(state == State.SEARCH ? VISIBLE : GONE);
+        if (mSearchView != null) {
+            if (state == State.SEARCH || state == State.EDIT) {
+                mSearchView.setPlainText(state == State.EDIT);
+                mSearchView.setVisibility(VISIBLE);
+            } else {
+                mSearchView.setVisibility(GONE);
+            }
+        }
 
-        boolean showButtons = state != State.SEARCH || mShowMenuItemsWhileSearching;
+        boolean showButtons = (state != State.SEARCH && state != State.EDIT)
+                || mShowMenuItemsWhileSearching;
         mMenuItemsContainer.setVisibility(showButtons ? VISIBLE : GONE);
         mOverflowButton.setVisible(showButtons && countVisibleOverflowItems() > 0);
     }
@@ -896,7 +894,7 @@ public class Toolbar extends FrameLayout {
         mOnHeightChangedListeners.add(listener);
     }
 
-    /** Unregisters a {@link OnHeightChangedListener} from the list of listeners. */
+    /** Unregisters an existing {@link OnHeightChangedListener} from the list of listeners. */
     public boolean unregisterToolbarHeightChangeListener(
             OnHeightChangedListener listener) {
         return mOnHeightChangedListeners.remove(listener);
@@ -907,19 +905,29 @@ public class Toolbar extends FrameLayout {
         mOnTabSelectedListeners.add(listener);
     }
 
-    /** Unregisters a new {@link OnTabSelectedListener} from the list of listeners. */
+    /** Unregisters an existing {@link OnTabSelectedListener} from the list of listeners. */
     public boolean unregisterOnTabSelectedListener(OnTabSelectedListener listener) {
         return mOnTabSelectedListeners.remove(listener);
     }
 
     /** Registers a new {@link OnSearchListener} to the list of listeners. */
     public void registerOnSearchListener(OnSearchListener listener) {
-        mSearchView.registerOnSearchListener(listener);
+        mOnSearchListeners.add(listener);
     }
 
-    /** Unregisters a new {@link OnSearchListener} from the list of listeners. */
+    /** Unregisters an existing {@link OnSearchListener} from the list of listeners. */
     public boolean unregisterOnSearchListener(OnSearchListener listener) {
-        return mSearchView.unregisterOnSearchListener(listener);
+        return mOnSearchListeners.remove(listener);
+    }
+
+    /** Registers a new {@link OnSearchCompletedListener} to the list of listeners. */
+    public void registerOnSearchCompletedListener(OnSearchCompletedListener listener) {
+        mOnSearchCompletedListeners.add(listener);
+    }
+
+    /** Unregisters an existing {@link OnSearchCompletedListener} from the list of listeners. */
+    public boolean unregisterOnSearchCompletedListener(OnSearchCompletedListener listener) {
+        return mOnSearchCompletedListeners.remove(listener);
     }
 
     /** Registers a new {@link OnBackListener} to the list of listeners. */
@@ -927,7 +935,7 @@ public class Toolbar extends FrameLayout {
         mOnBackListeners.add(listener);
     }
 
-    /** Unregisters a new {@link OnTabSelectedListener} from the list of listeners. */
+    /** Unregisters an existing {@link OnTabSelectedListener} from the list of listeners. */
     public boolean unregisterOnBackListener(OnBackListener listener) {
         return mOnBackListeners.remove(listener);
     }

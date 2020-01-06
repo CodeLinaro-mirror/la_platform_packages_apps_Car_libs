@@ -37,7 +37,8 @@ import com.android.car.connecteddevice.ble.CarBlePeripheralManager;
 import com.android.car.connecteddevice.ble.DeviceMessage;
 import com.android.car.connecteddevice.model.AssociatedDevice;
 import com.android.car.connecteddevice.model.ConnectedDevice;
-import com.android.car.connecteddevice.storage.CarCompanionDeviceStorage;
+import com.android.car.connecteddevice.storage.ConnectedDeviceStorage;
+import com.android.car.connecteddevice.storage.ConnectedDeviceStorage.AssociatedDeviceCallback;
 import com.android.car.connecteddevice.util.ByteUtils;
 import com.android.car.connecteddevice.util.ThreadSafeCallbacks;
 import com.android.internal.annotations.GuardedBy;
@@ -73,11 +74,14 @@ public class ConnectedDeviceManager {
     // Subtracting 2 bytes used by header, we have 8 bytes for device name.
     private static final int DEVICE_NAME_LENGTH_LIMIT = 8;
 
-    private final CarCompanionDeviceStorage mStorage;
+    private final ConnectedDeviceStorage mStorage;
 
     private final CarBleCentralManager mCentralManager;
 
     private final CarBlePeripheralManager mPeripheralManager;
+
+    private final ThreadSafeCallbacks<DeviceAssociationCallback> mDeviceAssociationCallbacks =
+            new ThreadSafeCallbacks<>();
 
     private final ThreadSafeCallbacks<ConnectionCallback> mActiveUserConnectionCallbacks =
             new ThreadSafeCallbacks<>();
@@ -116,6 +120,8 @@ public class ConnectedDeviceManager {
 
     private String mNameForAssociation;
 
+    private AssociationCallback mAssociationCallback;
+
     @Retention(SOURCE)
     @IntDef(prefix = { "DEVICE_ERROR_" },
             value = {
@@ -142,7 +148,7 @@ public class ConnectedDeviceManager {
     public static final int DEVICE_ERROR_INSECURE_RECIPIENT_ID_DETECTED = 8;
 
     public ConnectedDeviceManager(@NonNull Context context) {
-        this(context, new CarCompanionDeviceStorage(context), new BleCentralManager(context),
+        this(context, new ConnectedDeviceStorage(context), new BleCentralManager(context),
                 new BlePeripheralManager(context),
                 UUID.fromString(context.getString(R.string.car_service_uuid)),
                 UUID.fromString(context.getString(R.string.car_association_service_uuid)),
@@ -153,7 +159,7 @@ public class ConnectedDeviceManager {
 
     private ConnectedDeviceManager(
             @NonNull Context context,
-            @NonNull CarCompanionDeviceStorage storage,
+            @NonNull ConnectedDeviceStorage storage,
             @NonNull BleCentralManager bleCentralManager,
             @NonNull BlePeripheralManager blePeripheralManager,
             @NonNull UUID serviceUuid,
@@ -170,7 +176,7 @@ public class ConnectedDeviceManager {
 
     @VisibleForTesting
     ConnectedDeviceManager(
-            @NonNull CarCompanionDeviceStorage storage,
+            @NonNull ConnectedDeviceStorage storage,
             @NonNull CarBleCentralManager centralManager,
             @NonNull CarBlePeripheralManager peripheralManager) {
         Executor callbackExecutor = Executors.newSingleThreadExecutor();
@@ -180,6 +186,7 @@ public class ConnectedDeviceManager {
         mCentralManager.registerCallback(generateCarBleCallback(centralManager), callbackExecutor);
         mPeripheralManager.registerCallback(generateCarBleCallback(peripheralManager),
                 callbackExecutor);
+        storage.setAssociatedDeviceCallback(mAssociatedDeviceCallback);
     }
 
     /**
@@ -219,8 +226,10 @@ public class ConnectedDeviceManager {
         mCentralManager.stop();
         mPeripheralManager.stop();
         mDeviceCallbacks.clear();
+        mDeviceAssociationCallbacks.clear();
         mActiveUserConnectionCallbacks.clear();
         mAllUserConnectionCallbacks.clear();
+        mStorage.clearAssociationDeviceCallback();
     }
 
     /** Returns {@link List<ConnectedDevice>} of devices currently connected. */
@@ -232,7 +241,28 @@ public class ConnectedDeviceManager {
                 activeUserConnectedDevices.add(device.mConnectedDevice);
             }
         }
+        logd(TAG, "Returned " + activeUserConnectedDevices.size() + " active user devices.");
         return activeUserConnectedDevices;
+    }
+
+    /**
+     * Register a callback for triggered associated device related events.
+     *
+     * @param callback {@link DeviceAssociationCallback} to register.
+     * @param executor {@link Executor} to execute triggers on.
+     */
+    public void registerDeviceAssociationCallback(@NonNull DeviceAssociationCallback callback,
+            @NonNull @CallbackExecutor Executor executor) {
+        mDeviceAssociationCallbacks.add(callback, executor);
+    }
+
+    /**
+     * Unregister a device association callback.
+     *
+     * @param callback {@link DeviceAssociationCallback} to unregister.
+     */
+    public void unregisterDeviceAssociationCallback(@NonNull DeviceAssociationCallback callback) {
+        mDeviceAssociationCallbacks.remove(callback);
     }
 
     /**
@@ -259,33 +289,46 @@ public class ConnectedDeviceManager {
 
     /** Connect to a device for the active user if available. */
     public void connectToActiveUserDevice() {
-        mLock.lock();
-        try {
-            if (!mIsStarted) {
-                mHasDelayedConnectionRequest = true;
-                return;
+        Executors.defaultThreadFactory().newThread(() -> {
+            logd(TAG, "Received request to connect to active user's device.");
+            mLock.lock();
+            try {
+                if (!mIsStarted) {
+                    mHasDelayedConnectionRequest = true;
+                    logd(TAG,
+                            "Manager has not been started yet. Deferring connection request until "
+                                    + "after start.");
+                    return;
+                }
+                if (mIsConnectingToUserDevice) {
+                    logd(TAG, "A request has already been made to connect to this user's device. "
+                            + "Ignoring redundant request.");
+                    return;
+                }
+                List<String> userDeviceIds = mStorage.getActiveUserAssociatedDeviceIds();
+                if (userDeviceIds.isEmpty()) {
+                    logw(TAG, "No devices associated with active user. Ignoring.");
+                    return;
+                }
+
+                // Only currently support one device per user for fast association, so take the
+                // first one.
+                String userDeviceId = userDeviceIds.get(0);
+                byte[] key = mStorage.getEncryptionKey(userDeviceId);
+                logd(TAG, "Found encryption key of value " + key);
+                if (mConnectedDevices.containsKey(userDeviceId)) {
+                    logd(TAG, "Device has already been connected. No need to attempt connection "
+                            + "again.");
+                    return;
+                }
+                mIsConnectingToUserDevice = true;
+                mPeripheralManager.connectToDevice(UUID.fromString(userDeviceId));
+            } catch (Exception e) {
+                loge(TAG, "Exception while attempting connection with active user's device.", e);
+            } finally {
+                mLock.unlock();
             }
-            if (mIsConnectingToUserDevice) {
-                // Already connecting, no further action needed.
-                return;
-            }
-            List<String> userDeviceIds = mStorage.getActiveUserAssociatedDeviceIds();
-            if (userDeviceIds.isEmpty()) {
-                logw(TAG, "No devices associated with active user. Ignoring.");
-                return;
-            }
-            // Only currently support one device per user for fast association, so take the first
-            // one.
-            String userDeviceId  = userDeviceIds.get(0);
-            if (mConnectedDevices.containsKey(userDeviceId)) {
-                // Device has already connected, no further action needed.
-                return;
-            }
-            mIsConnectingToUserDevice = true;
-            mPeripheralManager.connectToDevice(UUID.fromString(userDeviceId));
-        } finally {
-            mLock.unlock();
-        }
+        }).start();
     }
 
     /**
@@ -294,12 +337,18 @@ public class ConnectedDeviceManager {
      * @param callback Callback for association events.
      */
     public void startAssociation(@NonNull AssociationCallback callback) {
-        mPeripheralManager.startAssociation(getNameForAssociation(), callback);
+        mAssociationCallback = callback;
+        mPeripheralManager.startAssociation(getNameForAssociation(), mInternalAssociationCallback);
     }
 
     /** Stop the association with any device. */
     public void stopAssociation(@NonNull AssociationCallback callback) {
-        mPeripheralManager.stopAssociation(callback);
+        if (mAssociationCallback != callback) {
+            logd(TAG, "Stop association called with unrecognized callback. Ignoring.");
+            return;
+        }
+        mAssociationCallback = null;
+        mPeripheralManager.stopAssociation(mInternalAssociationCallback);
     }
 
     /**
@@ -315,6 +364,20 @@ public class ConnectedDeviceManager {
     /** Notify that the user has accepted a pairing code or any out-of-band confirmation. */
     public void notifyOutOfBandAccepted() {
         mPeripheralManager.notifyOutOfBandAccepted();
+    }
+
+    /**
+     * Remove the associated device with the given device identifier for the current user.
+     *
+     * @param deviceId Device identifier.
+     */
+    public void removeActiveUserAssociatedDevice(@NonNull String deviceId) {
+        if (mConnectedDevices.containsKey(deviceId)) {
+            removeConnectedDevice(deviceId, mPeripheralManager);
+            mPeripheralManager.stop();
+        }
+        mStorage.removeAssociatedDeviceForActiveUser(deviceId);
+        logd(TAG, "Successfully removed associated device " + deviceId + ".");
     }
 
     /**
@@ -368,6 +431,8 @@ public class ConnectedDeviceManager {
     private void saveMissedMessage(@NonNull String deviceId, @NonNull UUID recipientId,
             @NonNull byte[] message) {
         // Store last message in case recipient registers callbacks in the future.
+        logd(TAG, "No recipient registered for device " + deviceId + " and recipient "
+                + recipientId + " combination. Saving message.");
         mRecipientMissedMessages.putIfAbsent(recipientId, new HashMap<>());
         mRecipientMissedMessages.get(recipientId).putIfAbsent(deviceId, message);
     }
@@ -569,7 +634,8 @@ public class ConnectedDeviceManager {
     @VisibleForTesting
     void onMessageReceived(@NonNull String deviceId, @NonNull DeviceMessage message) {
         logd(TAG, "New message received from device " + deviceId + " intended for "
-                + message.getRecipient() + "containing " + message.getMessage().length + " bytes.");
+                + message.getRecipient() + " containing " + message.getMessage().length
+                + " bytes.");
 
         InternalConnectedDevice connectedDevice = mConnectedDevices.get(deviceId);
         if (connectedDevice == null) {
@@ -607,6 +673,24 @@ public class ConnectedDeviceManager {
         notifyAllDeviceCallbacks(deviceId,
                 callback -> callback.onDeviceError(connectedDevice.mConnectedDevice,
                         DEVICE_ERROR_INVALID_SECURITY_KEY));
+    }
+
+    @VisibleForTesting
+    void onAssociationCompleted(@NonNull String deviceId) {
+        InternalConnectedDevice connectedDevice =
+                getConnectedDeviceForManager(deviceId, mPeripheralManager);
+        if (connectedDevice == null) {
+            return;
+        }
+
+        // The previous device is now obsolete and should be replaced with a new one properly
+        // reflecting the state of belonging to the active user and notify features.
+        if (connectedDevice.mConnectedDevice.getBelongsToActiveUser()) {
+            // Device was already marked as belonging to active user. No need to reissue callbacks.
+            return;
+        }
+        removeConnectedDevice(deviceId, mPeripheralManager);
+        addConnectedDevice(deviceId, mPeripheralManager);
     }
 
     @NonNull
@@ -692,6 +776,63 @@ public class ConnectedDeviceManager {
         };
     }
 
+    private final AssociationCallback mInternalAssociationCallback = new AssociationCallback() {
+        @Override
+        public void onAssociationStartSuccess(String deviceName) {
+            if (mAssociationCallback != null) {
+                mAssociationCallback.onAssociationStartSuccess(deviceName);
+            }
+        }
+
+        @Override
+        public void onAssociationStartFailure() {
+            if (mAssociationCallback != null) {
+                mAssociationCallback.onAssociationStartFailure();
+            }
+        }
+
+        @Override
+        public void onAssociationError(int error) {
+            if (mAssociationCallback != null) {
+                mAssociationCallback.onAssociationError(error);
+            }
+        }
+
+        @Override
+        public void onVerificationCodeAvailable(String code) {
+            if (mAssociationCallback != null) {
+                mAssociationCallback.onVerificationCodeAvailable(code);
+            }
+        }
+
+        @Override
+        public void onAssociationCompleted(String deviceId) {
+            if (mAssociationCallback != null) {
+                mAssociationCallback.onAssociationCompleted(deviceId);
+            }
+            ConnectedDeviceManager.this.onAssociationCompleted(deviceId);
+        }
+    };
+
+    private final AssociatedDeviceCallback mAssociatedDeviceCallback =
+            new AssociatedDeviceCallback() {
+        @Override
+        public void onAssociatedDeviceAdded(String deviceId) {
+            mDeviceAssociationCallbacks.invoke(callback ->
+                    callback.onAssociatedDeviceAdded(deviceId));
+        }
+
+        @Override
+        public void onAssociatedDeviceRemoved(String deviceId) {
+            mDeviceAssociationCallbacks.invoke(callback -> onAssociatedDeviceRemoved(deviceId));
+        }
+
+        @Override
+        public void onAssociatedDeviceUpdated(AssociatedDevice device) {
+            mDeviceAssociationCallbacks.invoke(callback -> onAssociatedDeviceUpdated(device));
+        }
+    };
+
     /** Callback for triggered connection events from {@link ConnectedDeviceManager}. */
     public interface ConnectionCallback {
         /** Triggered when a new device has connected. */
@@ -714,6 +855,19 @@ public class ConnectedDeviceManager {
 
         /** Triggered when an error has occurred for a device. */
         void onDeviceError(@NonNull ConnectedDevice device, @DeviceError int error);
+    }
+
+    /** Callback for association device related events. */
+    public interface DeviceAssociationCallback {
+
+        /** Triggered when an associated device has been added */
+        void onAssociatedDeviceAdded(@NonNull String deviceId);
+
+        /** Triggered when an associated device has been removed.  */
+        void onAssociatedDeviceRemoved(@NonNull String deviceId);
+
+        /** Triggered when the name of an associated device has been updated. */
+        void onAssociatedDeviceUpdated(@NonNull AssociatedDevice device);
     }
 
     private static class InternalConnectedDevice {
