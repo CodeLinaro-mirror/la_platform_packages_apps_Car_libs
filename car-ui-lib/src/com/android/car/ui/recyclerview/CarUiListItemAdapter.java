@@ -23,6 +23,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.ImageView;
+import android.widget.RadioButton;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -156,7 +157,11 @@ public class CarUiListItemAdapter extends
         private final View mActionDivider;
         private final Switch mSwitch;
         private final CheckBox mCheckBox;
+        private final RadioButton mRadioButton;
         private final ImageView mSupplementalIcon;
+        private final View mTouchInterceptor;
+        private final View mReducedTouchInterceptor;
+
 
         ListItemViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -168,7 +173,10 @@ public class CarUiListItemAdapter extends
             mActionDivider = itemView.requireViewById(R.id.action_divider);
             mSwitch = itemView.requireViewById(R.id.switch_widget);
             mCheckBox = itemView.requireViewById(R.id.checkbox_widget);
+            mRadioButton = itemView.requireViewById(R.id.radio_button_widget);
             mSupplementalIcon = itemView.requireViewById(R.id.supplemental_icon);
+            mReducedTouchInterceptor = itemView.requireViewById(R.id.reduced_touch_interceptor);
+            mTouchInterceptor = itemView.requireViewById(R.id.touch_interceptor);
         }
 
         private void bind(@NonNull CarUiContentListItem item) {
@@ -199,12 +207,23 @@ public class CarUiListItemAdapter extends
             mActionDivider.setVisibility(
                     item.isActionDividerVisible() ? View.VISIBLE : View.GONE);
 
+            mSwitch.setVisibility(View.GONE);
+            mCheckBox.setVisibility(View.GONE);
+            mRadioButton.setVisibility(View.GONE);
+            mSupplementalIcon.setVisibility(View.GONE);
+
             switch (item.getAction()) {
                 case NONE:
                     mActionContainer.setVisibility(View.GONE);
+
+                    // Display ripple effects across entire item when clicked by using full-sized
+                    // touch interceptor.
+                    mTouchInterceptor.setVisibility(View.VISIBLE);
+                    mReducedTouchInterceptor.setVisibility(View.GONE);
                     break;
                 case SWITCH:
                     mSwitch.setVisibility(View.VISIBLE);
+                    mSwitch.setOnCheckedChangeListener(null);
                     mSwitch.setChecked(item.isChecked());
                     mSwitch.setOnCheckedChangeListener(
                             (buttonView, isChecked) -> {
@@ -212,15 +231,22 @@ public class CarUiListItemAdapter extends
                                 CarUiContentListItem.OnCheckedChangedListener itemListener =
                                         item.getOnCheckedChangedListener();
                                 if (itemListener != null) {
-                                    itemListener.onCheckedChanged(isChecked);
+                                    itemListener.onCheckedChanged(item, isChecked);
                                 }
                             });
-                    mCheckBox.setVisibility(View.GONE);
-                    mSupplementalIcon.setVisibility(View.GONE);
+
+                    // Clicks anywhere on the item should toggle the switch state. Use full touch
+                    // interceptor.
+                    mTouchInterceptor.setVisibility(View.VISIBLE);
+                    mTouchInterceptor.setOnClickListener(v -> mSwitch.toggle());
+                    mReducedTouchInterceptor.setVisibility(View.GONE);
+
                     mActionContainer.setVisibility(View.VISIBLE);
+                    mActionContainer.setClickable(false);
                     break;
                 case CHECK_BOX:
                     mCheckBox.setVisibility(View.VISIBLE);
+                    mCheckBox.setOnCheckedChangeListener(null);
                     mCheckBox.setChecked(item.isChecked());
                     mCheckBox.setOnCheckedChangeListener(
                             (buttonView, isChecked) -> {
@@ -228,25 +254,67 @@ public class CarUiListItemAdapter extends
                                 CarUiContentListItem.OnCheckedChangedListener itemListener =
                                         item.getOnCheckedChangedListener();
                                 if (itemListener != null) {
-                                    itemListener.onCheckedChanged(isChecked);
+                                    itemListener.onCheckedChanged(item, isChecked);
                                 }
                             });
-                    mSwitch.setVisibility(View.GONE);
-                    mSupplementalIcon.setVisibility(View.GONE);
+
+                    // Clicks anywhere on the item should toggle the checkbox state. Use full touch
+                    // interceptor.
+                    mTouchInterceptor.setVisibility(View.VISIBLE);
+                    mTouchInterceptor.setOnClickListener(v -> mCheckBox.toggle());
+                    mReducedTouchInterceptor.setVisibility(View.GONE);
+
                     mActionContainer.setVisibility(View.VISIBLE);
+                    mActionContainer.setClickable(false);
+                    break;
+                case RADIO_BUTTON:
+                    mRadioButton.setVisibility(View.VISIBLE);
+                    mRadioButton.setOnCheckedChangeListener(null);
+                    mRadioButton.setChecked(item.isChecked());
+                    mRadioButton.setOnCheckedChangeListener(
+                            (buttonView, isChecked) -> {
+                                item.setChecked(isChecked);
+                                CarUiContentListItem.OnCheckedChangedListener itemListener =
+                                        item.getOnCheckedChangedListener();
+                                if (itemListener != null) {
+                                    itemListener.onCheckedChanged(item, isChecked);
+                                }
+                            });
+
+                    // Clicks anywhere on the item should toggle the switch state. Use full touch
+                    // interceptor.
+                    mTouchInterceptor.setVisibility(View.VISIBLE);
+                    mTouchInterceptor.setOnClickListener(v -> mRadioButton.toggle());
+                    mReducedTouchInterceptor.setVisibility(View.GONE);
+
+                    mActionContainer.setVisibility(View.VISIBLE);
+                    mActionContainer.setClickable(false);
                     break;
                 case ICON:
                     mSupplementalIcon.setVisibility(View.VISIBLE);
                     mSupplementalIcon.setImageDrawable(item.getSupplementalIcon());
-                    mSupplementalIcon.setOnClickListener(
-                            (iconView) -> {
+                    mActionContainer.setVisibility(View.VISIBLE);
+                    mActionContainer.setOnClickListener(
+                            (container) -> {
                                 if (item.getSupplementalIconOnClickListener() != null) {
-                                    item.getSupplementalIconOnClickListener().onClick(iconView);
+                                    item.getSupplementalIconOnClickListener().onClick(mIcon);
                                 }
                             });
-                    mSwitch.setVisibility(View.GONE);
-                    mCheckBox.setVisibility(View.GONE);
-                    mActionContainer.setVisibility(View.VISIBLE);
+
+                    // If the icon has a click listener, use a reduced touch interceptor to create
+                    // two distinct touch area; the action container and the remainder of the list
+                    // item. Each touch area will have its own ripple effect. If the icon has no
+                    // click listener, it shouldn't be clickable.
+                    if (item.getSupplementalIconOnClickListener() == null) {
+                        mTouchInterceptor.setVisibility(View.VISIBLE);
+                        mTouchInterceptor.setOnClickListener(null);
+                        mReducedTouchInterceptor.setVisibility(View.GONE);
+                        mActionContainer.setClickable(false);
+                    } else {
+                        mReducedTouchInterceptor.setVisibility(View.VISIBLE);
+                        mReducedTouchInterceptor.setOnClickListener(null);
+                        mTouchInterceptor.setVisibility(View.GONE);
+                    }
                     break;
                 default:
                     throw new IllegalStateException("Unknown secondary action type.");

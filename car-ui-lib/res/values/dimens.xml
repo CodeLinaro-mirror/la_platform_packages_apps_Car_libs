@@ -142,6 +142,8 @@
 
     <!-- Preferences -->
 
+    <dimen name="car_ui_divider_width">1dp</dimen>
+
     <dimen name="car_ui_preference_category_text_size">24sp</dimen>
     <dimen name="car_ui_preference_summary_text_size">24sp</dimen>
     <dimen name="car_ui_preference_title_text_size">32sp</dimen>
@@ -183,8 +185,11 @@
 
     <!-- List item  -->
 
+    <dimen name="car_ui_list_item_header_text_size">24sp</dimen>
+    <dimen name="car_ui_list_item_title_text_size">32sp</dimen>
+    <dimen name="car_ui_list_item_body_text_size">24sp</dimen>
     <dimen name="car_ui_list_item_height">116dp</dimen>
-    <dimen name="car_ui_header_list_item_height">116dp</dimen>
+    <dimen name="car_ui_list_item_header_height">76dp</dimen>
     <dimen name="car_ui_list_item_header_start_inset">0dp</dimen>
     <dimen name="car_ui_list_item_start_inset">0dp</dimen>
     <dimen name="car_ui_list_item_end_inset">0dp</dimen>
