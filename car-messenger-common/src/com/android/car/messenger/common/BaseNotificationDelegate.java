@@ -175,6 +175,7 @@ public class BaseNotificationDelegate {
         NotificationCompat.Builder builder = newNotification ? new NotificationCompat.Builder(
                 mContext, channelId) : mNotificationBuilders.get(
                 conversationKey);
+        builder.setChannelId(channelId);
         Message lastMessage = mMessages.get(notificationInfo.mMessageKeys.getLast());
 
         builder.setContentTitle(notificationInfo.getConvoTitle());
@@ -211,7 +212,10 @@ public class BaseNotificationDelegate {
                 messagingStyle.addMessage(
                         message.getMessageText(),
                         message.getReceiveTime(),
-                        sender);
+                        notificationInfo.isGroupConvo() ? new Person.Builder()
+                                .setName(message.getSenderName())
+                                .setUri(message.getSenderContactUri())
+                                .build() : sender);
             }
         });
         if (notificationInfo.isGroupConvo()) {
