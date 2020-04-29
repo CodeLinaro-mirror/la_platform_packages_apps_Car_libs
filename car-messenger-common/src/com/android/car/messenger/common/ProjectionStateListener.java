@@ -28,7 +28,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Parcelable;
 
-import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.Collections;
 import java.util.List;
@@ -42,24 +42,35 @@ public class ProjectionStateListener implements CarProjectionManager.ProjectionS
     static final String PROJECTION_STATUS_EXTRA_DEVICE_STATE =
             "android.car.projection.DEVICE_STATE";
 
-    private final CarProjectionManager mCarProjectionManager;
+    private CarProjectionManager mCarProjectionManager = null;
+    private Car mCar;
 
     private int mProjectionState = ProjectionStatus.PROJECTION_STATE_INACTIVE;
     private List<ProjectionStatus> mProjectionDetails = Collections.emptyList();
 
     public ProjectionStateListener(Context context) {
-        mCarProjectionManager = (CarProjectionManager)
-                Car.createCar(context).getCarManager(Car.PROJECTION_SERVICE);
-    }
-
-    /** Registers the listener. Should be called when the caller starts up. **/
-    public void start() {
-        mCarProjectionManager.registerProjectionStatusListener(this);
+        Car.createCar(context, /* handler= */ null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
+                (car, ready) -> {
+                    mCar = car;
+                    mCarProjectionManager = (CarProjectionManager) mCar.getCarManager(
+                            Car.PROJECTION_SERVICE);
+                    if (mCarProjectionManager != null) {
+                        mCarProjectionManager.registerProjectionStatusListener(this);
+                    }
+                });
     }
 
     /** Unregisters the listener. Should be called when the caller's lifecycle is ending. **/
-    public void stop() {
-        mCarProjectionManager.unregisterProjectionStatusListener(this);
+    public void destroy() {
+        if (mCarProjectionManager != null) {
+            mCarProjectionManager.unregisterProjectionStatusListener(this);
+        }
+        if (mCar != null) {
+            mCar.disconnect();
+            mCar = null;
+        }
+        mProjectionState = ProjectionStatus.PROJECTION_STATE_INACTIVE;
+        mProjectionDetails = Collections.emptyList();
     }
 
 
@@ -68,20 +79,20 @@ public class ProjectionStateListener implements CarProjectionManager.ProjectionS
             List<ProjectionStatus> details) {
         mProjectionState = state;
         mProjectionDetails = details;
-
-    }
-
-    /** Returns {@code true} if a projection app is active in the foreground. **/
-    public boolean isProjectionInActiveForeground() {
-        return mProjectionState == ProjectionStatus.PROJECTION_STATE_ACTIVE_FOREGROUND;
     }
 
     /**
      * Returns {@code true} if the input device currently has a projection app running in the
      * foreground.
-     * @param bluetoothAddress of the device that should be checked.
+     * @param bluetoothAddress of the device that should be checked. If null, return whether any
+     *                         device is currently running a projection app in the foreground.
      */
-    public boolean isProjectionInActiveForeground(@NonNull String bluetoothAddress) {
+    public boolean isProjectionInActiveForeground(@Nullable String bluetoothAddress) {
+        if (bluetoothAddress == null) {
+            logi(TAG, "returning non-device-specific projection status");
+            return isProjectionInActiveForeground();
+        }
+
         if (!isProjectionInActiveForeground()) {
             return false;
         }
@@ -133,5 +144,10 @@ public class ProjectionStateListener implements CarProjectionManager.ProjectionS
 
         // No projecting apps want to suppress this device, so let it through.
         return false;
+    }
+
+    /** Returns {@code true} if a projection app is active in the foreground. **/
+    private boolean isProjectionInActiveForeground() {
+        return mProjectionState == ProjectionStatus.PROJECTION_STATE_ACTIVE_FOREGROUND;
     }
 }

@@ -15,18 +15,12 @@
 
 android_library {
     name: "car-ui-capture-view-hierarchy",
-	  sdk_version: "system_current",
+    sdk_version: "system_current",
     min_sdk_version: "28",
     srcs: [
         "src/**/*.java",
-        "src/**/*.kt",
     ],
     optimize: {
         enabled: false,
     },
-    static_libs: [
-    	"guava",
-    	"gson-prebuilt-jar",
-    	"androidx-constraintlayout_constraintlayout",
-    ],
 }
