@@ -20,6 +20,10 @@ import static java.lang.annotation.RetentionPolicy.SOURCE;
 import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
 import android.content.res.TypedArray;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Parcelable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
@@ -48,9 +52,9 @@ import com.android.car.ui.utils.CarUxRestrictionsUtil;
 import java.lang.annotation.Retention;
 
 /**
- * View that extends a {@link RecyclerView} and creates a nested {@code RecyclerView} which could
- * potentially include a scrollbar that has page up and down arrows. Interaction with this view is
- * similar to a {@code RecyclerView} as it takes the same adapter and the layout manager.
+ * View that extends a {@link RecyclerView} and wraps itself into a {@link LinearLayout} which
+ * could potentially include a scrollbar that has page up and down arrows. Interaction with this
+ * view is similar to a {@code RecyclerView} as it takes the same adapter and the layout manager.
  */
 public final class CarUiRecyclerView extends RecyclerView implements
         Toolbar.OnHeightChangedListener {
@@ -62,19 +66,21 @@ public final class CarUiRecyclerView extends RecyclerView implements
     private CarUxRestrictionsUtil mCarUxRestrictionsUtil;
     private boolean mScrollBarEnabled;
     private String mScrollBarClass;
-    private boolean mFullyInitialized;
-    private float mScrollBarPaddingStart;
-    private float mScrollBarPaddingEnd;
+    private int mScrollBarPaddingTop;
+    private int mScrollBarPaddingBottom;
+    private boolean mHasScrolledToTop = false;
 
     private ScrollBar mScrollBar;
     private int mInitialTopPadding;
 
     private GridOffsetItemDecoration mOffsetItemDecoration;
     private GridDividerItemDecoration mDividerItemDecoration;
-    @CarUiRecyclerViewLayout
-    private int mCarUiRecyclerViewLayout;
     private int mNumOfColumns;
     private boolean mInstallingExtScrollBar = false;
+    private int mContainerVisibility = View.VISIBLE;
+    private Rect mContainerPadding;
+    private Rect mContainerPaddingRelative;
+    private LinearLayout mContainer;
 
     /**
      * The possible values for setScrollBarPosition. The default value is actually {@link
@@ -141,6 +147,7 @@ public final class CarUiRecyclerView extends RecyclerView implements
     }
 
     private void init(Context context, AttributeSet attrs, int defStyleAttr) {
+        setClipToPadding(false);
         mCarUxRestrictionsUtil = CarUxRestrictionsUtil.getInstance(context);
         TypedArray a = context.obtainStyledAttributes(
                 attrs,
@@ -149,25 +156,24 @@ public final class CarUiRecyclerView extends RecyclerView implements
                 R.style.Widget_CarUi_CarUiRecyclerView);
 
         mScrollBarEnabled = context.getResources().getBoolean(R.bool.car_ui_scrollbar_enable);
-        mFullyInitialized = false;
 
-        mScrollBarPaddingStart =
-                context.getResources().getDimension(R.dimen.car_ui_scrollbar_padding_start);
-        mScrollBarPaddingEnd =
-                context.getResources().getDimension(R.dimen.car_ui_scrollbar_padding_end);
+        mScrollBarPaddingTop = context.getResources()
+                .getDimensionPixelSize(R.dimen.car_ui_scrollbar_padding_top);
+        mScrollBarPaddingBottom = context.getResources()
+                .getDimensionPixelSize(R.dimen.car_ui_scrollbar_padding_bottom);
 
-        mCarUiRecyclerViewLayout =
+        @CarUiRecyclerViewLayout int carUiRecyclerViewLayout =
                 a.getInt(R.styleable.CarUiRecyclerView_layoutStyle, CarUiRecyclerViewLayout.LINEAR);
         mNumOfColumns = a.getInt(R.styleable.CarUiRecyclerView_numOfColumns, /* defValue= */ 2);
         boolean enableDivider =
                 a.getBoolean(R.styleable.CarUiRecyclerView_enableDivider, /* defValue= */ false);
 
-        if (mCarUiRecyclerViewLayout == CarUiRecyclerViewLayout.LINEAR) {
+        if (carUiRecyclerViewLayout == CarUiRecyclerViewLayout.LINEAR) {
 
             int linearTopOffset =
-                    a.getInteger(R.styleable.CarUiRecyclerView_startOffset, /* defValue= */ 0);
+                    a.getInteger(R.styleable.CarUiRecyclerView_topOffset, /* defValue= */ 0);
             int linearBottomOffset =
-                    a.getInteger(R.styleable.CarUiRecyclerView_endOffset, /* defValue= */ 0);
+                    a.getInteger(R.styleable.CarUiRecyclerView_bottomOffset, /* defValue= */ 0);
 
             if (enableDivider) {
                 RecyclerView.ItemDecoration dividerItemDecoration =
@@ -186,9 +192,9 @@ public final class CarUiRecyclerView extends RecyclerView implements
             setLayoutManager(new LinearLayoutManager(getContext()));
         } else {
             int gridTopOffset =
-                    a.getInteger(R.styleable.CarUiRecyclerView_startOffset, /* defValue= */ 0);
+                    a.getInteger(R.styleable.CarUiRecyclerView_topOffset, /* defValue= */ 0);
             int gridBottomOffset =
-                    a.getInteger(R.styleable.CarUiRecyclerView_endOffset, /* defValue= */ 0);
+                    a.getInteger(R.styleable.CarUiRecyclerView_bottomOffset, /* defValue= */ 0);
 
             if (enableDivider) {
                 mDividerItemDecoration =
@@ -213,21 +219,36 @@ public final class CarUiRecyclerView extends RecyclerView implements
             setNumOfColumns(mNumOfColumns);
         }
 
+        a.recycle();
         if (!mScrollBarEnabled) {
-            a.recycle();
-            mFullyInitialized = true;
             return;
         }
 
         mScrollBarClass = context.getResources().getString(R.string.car_ui_scrollbar_component);
-        a.recycle();
         this.getViewTreeObserver()
                 .addOnGlobalLayoutListener(() -> {
+                    if (!mHasScrolledToTop && getLayoutManager() != null) {
+                        // Scroll to the top after the first global layout, so that
+                        // we can set padding for the insets and still have the
+                        // recyclerview start at the top.
+                        new Handler(Looper.myLooper()).post(() ->
+                                getLayoutManager().scrollToPosition(0));
+                        mHasScrolledToTop = true;
+                    }
+
                     if (mInitialTopPadding == 0) {
                         mInitialTopPadding = getPaddingTop();
                     }
-                    mFullyInitialized = true;
                 });
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Parcelable state) {
+        super.onRestoreInstanceState(state);
+
+        // If we're restoring an existing RecyclerView, we don't want
+        // to do the initial scroll to top
+        mHasScrolledToTop = true;
     }
 
     @Override
@@ -246,6 +267,15 @@ public final class CarUiRecyclerView extends RecyclerView implements
         }
         if (mDividerItemDecoration != null) {
             mDividerItemDecoration.setNumOfColumns(mNumOfColumns);
+        }
+    }
+
+    @Override
+    public void setVisibility(int visibility) {
+        super.setVisibility(visibility);
+        mContainerVisibility = visibility;
+        if (mContainer != null) {
+            mContainer.setVisibility(visibility);
         }
     }
 
@@ -273,25 +303,45 @@ public final class CarUiRecyclerView extends RecyclerView implements
      */
     private void installExternalScrollBar() {
         ViewGroup parent = (ViewGroup) getParent();
-
-        LinearLayout container = new LinearLayout(getContext());
+        mContainer = new LinearLayout(getContext());
         LayoutInflater inflater = LayoutInflater.from(getContext());
-        inflater.inflate(R.layout.car_ui_recycler_view, container, true);
+        inflater.inflate(R.layout.car_ui_recycler_view, mContainer, true);
 
-        container.setLayoutParams(getLayoutParams());
+        mContainer.setLayoutParams(getLayoutParams());
+        mContainer.setVisibility(mContainerVisibility);
+        if (mContainerPadding != null) {
+            mContainer.setPadding(mContainerPadding.left,
+                    mContainerPadding.top,
+                    mContainerPadding.right,
+                    mContainerPadding.bottom);
+        } else if (mContainerPaddingRelative != null) {
+            mContainer.setPaddingRelative(mContainerPaddingRelative.left,
+                    mContainerPaddingRelative.top,
+                    mContainerPaddingRelative.right,
+                    mContainerPaddingRelative.bottom);
+        } else {
+            mContainer.setPadding(getPaddingLeft(),
+                    /* Top = */ 0,
+                    getPaddingRight(),
+                    /* Bottom = */ 0);
+            setPadding(/* Left = */ 0,
+                    getPaddingTop(),
+                    /* Right = */ 0,
+                    getPaddingBottom());
 
+        }
         int index = parent.indexOfChild(this);
         parent.removeView(this);
-        ((FrameLayout) container.findViewById(R.id.car_ui_recycler_view))
+        ((FrameLayout) mContainer.findViewById(R.id.car_ui_recycler_view))
                 .addView(this,
                         new FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT));
         setVerticalScrollBarEnabled(false);
         setHorizontalScrollBarEnabled(false);
-        parent.addView(container, index);
+        parent.addView(mContainer, index);
 
-        createScrollBarFromConfig(container.findViewById(R.id.car_ui_scroll_bar));
+        createScrollBarFromConfig(mContainer.findViewById(R.id.car_ui_scroll_bar));
     }
 
     private void createScrollBarFromConfig(View scrollView) {
@@ -311,7 +361,7 @@ public final class CarUiRecyclerView extends RecyclerView implements
 
         mScrollBar.initialize(this, scrollView);
 
-        mScrollBar.setPadding((int) mScrollBarPaddingStart, (int) mScrollBarPaddingEnd);
+        setScrollBarPadding(mScrollBarPaddingTop, mScrollBarPaddingBottom);
     }
 
     @Override
@@ -320,17 +370,40 @@ public final class CarUiRecyclerView extends RecyclerView implements
         mCarUxRestrictionsUtil.unregister(mListener);
     }
 
+    @Override
+    public void setPadding(int left, int top, int right, int bottom) {
+        super.setPadding(0, top, 0, bottom);
+        mContainerPaddingRelative = null;
+        mContainerPadding = new Rect(left, 0, right, 0);
+        if (mContainer != null) {
+            mContainer.setPadding(left, 0, right, 0);
+        }
+        setScrollBarPadding(mScrollBarPaddingTop, mScrollBarPaddingBottom);
+    }
+
+    @Override
+    public void setPaddingRelative(int start, int top, int end, int bottom) {
+        super.setPaddingRelative(0, top, 0, bottom);
+        mContainerPadding = null;
+        mContainerPaddingRelative = new Rect(start, 0, end, 0);
+        if (mContainer != null) {
+            mContainer.setPaddingRelative(start, 0, end, 0);
+        }
+        setScrollBarPadding(mScrollBarPaddingTop, mScrollBarPaddingBottom);
+    }
+
     /**
-     * Sets the scrollbar's padding start (top) and end (bottom).
-     * This padding is applied in addition to the padding of the inner RecyclerView.
+     * Sets the scrollbar's padding top and bottom.
+     * This padding is applied in addition to the padding of the RecyclerView.
      */
-    public void setScrollBarPadding(int paddingStart, int paddingEnd) {
+    public void setScrollBarPadding(int paddingTop, int paddingBottom) {
         if (mScrollBarEnabled) {
-            mScrollBarPaddingStart = paddingStart;
-            mScrollBarPaddingEnd = paddingEnd;
+            mScrollBarPaddingTop = paddingTop;
+            mScrollBarPaddingBottom = paddingBottom;
 
             if (mScrollBar != null) {
-                mScrollBar.setPadding(paddingStart, paddingEnd);
+                mScrollBar.setPadding(paddingTop + getPaddingTop(),
+                        paddingBottom + getPaddingBottom());
             }
         }
     }
