@@ -30,9 +30,9 @@ android_library {
     libs: ["android.car"],
 
     static_libs: [
-        "EncryptionRunner",
         "androidx.room_room-runtime",
         "connected-device-protos",
+        "encryption-runner",
     ],
 
     plugins: [
