@@ -32,6 +32,8 @@
   <uses-permission android:name="android.permission.MANAGE_ACTIVITY_STACKS" />
   <uses-permission android:name="android.permission.REAL_GET_TASKS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <!-- Required for using TYPE_APPLICATION_OVERLAY to display overlays -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
   <application
       android:icon="@drawable/ic_launcher"
@@ -69,6 +71,11 @@
       <meta-data android:name="distractionOptimized" android:value="true"/>
     </activity>
     <activity
+        android:name=".toolbar.NoCarUiToolbarActivity"
+        android:exported="false"
+        android:parentActivityName=".MainActivity"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar"/>
+    <activity
         android:name=".overlays.OverlayActivity"
         android:exported="false"
         android:parentActivityName=".MainActivity">
@@ -86,10 +93,10 @@
     <service
         android:label="Current Activity Service"
         android:exported="false"
-        android:name=".currentactivity.CurrentActivityService">
-      <intent-filter>
-        <action android:name="com.android.car.ui.paintbooth.StopService" />
-      </intent-filter>
-    </service>
+        android:name=".currentactivity.CurrentActivityService"/>
+    <service
+        android:label="Visible Bounds Simulator"
+        android:exported="false"
+        android:name=".VisibleBoundsSimulator"/>
   </application>
 </manifest>
