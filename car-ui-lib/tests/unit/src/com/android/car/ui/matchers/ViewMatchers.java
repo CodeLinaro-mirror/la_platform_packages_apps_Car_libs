@@ -1,5 +1,5 @@
 /*
- * Copyright 2020 The Android Open Source Project
+ * Copyright (C) 2020 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,20 +14,18 @@
  * limitations under the License.
  */
 
-package com.android.car.ui.preference;
+package com.android.car.ui.matchers;
 
-/**
- * Interface for preferences to handle clicks when its disabled.
- */
-public interface IDisabledPreferenceCallback {
+import android.view.View;
 
-    /**
-     * Sets if the ripple effect should be shown on disabled preference.
-     */
-    default void setShouldShowRippleOnDisabledPreference(boolean showRipple) {}
+import org.hamcrest.Matcher;
 
-    /**
-     * Sets the message to be displayed when the disabled preference is clicked.
-     */
-    default void setMessageToShowWhenDisabledPreferenceClicked(String message) {}
+public class ViewMatchers {
+    public static Matcher<View> withDrawable(int drawableId) {
+        return new DrawableMatcher(drawableId);
+    }
+
+    public static Matcher<View> nthChildOfView(Matcher<View> parentMatcher, int n) {
+        return new NthChildMatcher(parentMatcher, n);
+    }
 }

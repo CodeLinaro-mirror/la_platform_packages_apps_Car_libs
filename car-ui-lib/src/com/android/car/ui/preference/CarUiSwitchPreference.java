@@ -23,6 +23,7 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.preference.PreferenceViewHolder;
 import androidx.preference.SwitchPreference;
 
@@ -33,7 +34,7 @@ import com.android.car.ui.utils.CarUiUtils;
  * This class extends the base {@link SwitchPreference} class. Adds the functionality to show
  * message when preference is disabled.
  */
-public class CarUiSwitchPreference extends SwitchPreference implements IDisabledPreferenceCallback {
+public class CarUiSwitchPreference extends SwitchPreference implements DisabledPreferenceCallback {
 
     private String mMessageToShowWhenDisabledPreferenceClicked;
 
@@ -69,6 +70,7 @@ public class CarUiSwitchPreference extends SwitchPreference implements IDisabled
                 R.styleable.CarUiPreference);
         mShouldShowRippleOnDisabledPreference = preferenceAttributes.getBoolean(
                 R.styleable.CarUiPreference_showRippleOnDisabledPreference, false);
+        preferenceAttributes.recycle();
     }
 
     @Override
@@ -106,7 +108,7 @@ public class CarUiSwitchPreference extends SwitchPreference implements IDisabled
     }
 
     @Override
-    public void setMessageToShowWhenDisabledPreferenceClicked(String message) {
+    public void setMessageToShowWhenDisabledPreferenceClicked(@NonNull String message) {
         mMessageToShowWhenDisabledPreferenceClicked = message;
     }
 }

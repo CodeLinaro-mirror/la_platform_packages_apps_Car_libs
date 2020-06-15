@@ -27,9 +27,9 @@ android_test {
     static_libs: [
         "androidx.test.rules",
         "androidx.test.espresso.core",
+	"androidx.test.espresso.contrib",
         "car-ui-lib",
         "platform-test-annotations",
-        "testables",
         "mockito-target-inline-minus-junit4",
         "truth-prebuilt",
     ],
