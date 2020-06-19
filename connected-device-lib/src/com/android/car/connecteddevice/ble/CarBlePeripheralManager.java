@@ -16,7 +16,11 @@
 
 package com.android.car.connecteddevice.ble;
 
+import static android.car.encryptionrunner.EncryptionRunnerFactory.EncryptionRunnerType.OOB_UKEY2;
+
+import static com.android.car.connecteddevice.ConnectedDeviceManager.DEVICE_ERROR_INVALID_HANDSHAKE;
 import static com.android.car.connecteddevice.ConnectedDeviceManager.DEVICE_ERROR_UNEXPECTED_DISCONNECTION;
+import static com.android.car.connecteddevice.ble.SecureBleChannel.CHANNEL_ERROR_INVALID_HANDSHAKE;
 import static com.android.car.connecteddevice.util.SafeLog.logd;
 import static com.android.car.connecteddevice.util.SafeLog.loge;
 import static com.android.car.connecteddevice.util.SafeLog.logw;
@@ -38,15 +42,24 @@ import android.os.ParcelUuid;
 
 import com.android.car.connecteddevice.AssociationCallback;
 import com.android.car.connecteddevice.model.AssociatedDevice;
+import com.android.car.connecteddevice.oob.OobConnectionManager;
 import com.android.car.connecteddevice.storage.ConnectedDeviceStorage;
+import com.android.car.connecteddevice.util.ByteUtils;
 import com.android.car.connecteddevice.util.EventLog;
 import com.android.internal.annotations.VisibleForTesting;
 
+import java.security.InvalidAlgorithmParameterException;
+import java.security.InvalidKeyException;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+
+import javax.crypto.BadPaddingException;
+import javax.crypto.IllegalBlockSizeException;
 
 /**
  * Communication manager that allows for targeted connections to a specific device in the car.
@@ -63,8 +76,16 @@ public class CarBlePeripheralManager extends CarBleManager {
     // fails.
     private static final long ASSOCIATE_ADVERTISING_DELAY_MS = 10L;
 
+    private static final Duration OOB_CODE_EXCHANGE_TIMEOUT = Duration.ofSeconds(5);
+
     private static final UUID CLIENT_CHARACTERISTIC_CONFIG =
             UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+
+    private static final int SALT_BYTES = 8;
+
+    private static final int TOTAL_AD_DATA_BYTES = 16;
+
+    private static final int TRUNCATED_BYTES = 3;
 
     private final BluetoothGattDescriptor mDescriptor =
             new BluetoothGattDescriptor(CLIENT_CHARACTERISTIC_CONFIG,
@@ -77,6 +98,8 @@ public class CarBlePeripheralManager extends CarBleManager {
     private final BlePeripheralManager mBlePeripheralManager;
 
     private final UUID mAssociationServiceUuid;
+
+    private final UUID mReconnectServiceUuid;
 
     private final BluetoothGattCharacteristic mWriteCharacteristic;
 
@@ -93,6 +116,10 @@ public class CarBlePeripheralManager extends CarBleManager {
 
     private String mClientDeviceAddress;
 
+    private String mReconnectDeviceId;
+
+    private byte[] mReconnectChallenge;
+
     private AssociationCallback mAssociationCallback;
 
     private AdvertiseCallback mAdvertiseCallback;
@@ -100,19 +127,23 @@ public class CarBlePeripheralManager extends CarBleManager {
     /**
      * Initialize a new instance of manager.
      *
-     * @param blePeripheralManager {@link BlePeripheralManager} for establishing connection.
-     * @param connectedDeviceStorage Shared {@link ConnectedDeviceStorage} for companion features.
-     * @param associationServiceUuid {@link UUID} of association service.
+     * @param blePeripheralManager    {@link BlePeripheralManager} for establishing connection.
+     * @param connectedDeviceStorage  Shared {@link ConnectedDeviceStorage} for companion features.
+     * @param associationServiceUuid  {@link UUID} of association service.
+     * @param reconnectServiceUuid    {@link UUID} of reconnect service.
      * @param writeCharacteristicUuid {@link UUID} of characteristic the car will write to.
-     * @param readCharacteristicUuid {@link UUID} of characteristic the device will write to.
+     * @param readCharacteristicUuid  {@link UUID} of characteristic the device will write to.
      */
     public CarBlePeripheralManager(@NonNull BlePeripheralManager blePeripheralManager,
             @NonNull ConnectedDeviceStorage connectedDeviceStorage,
-            @NonNull UUID associationServiceUuid, @NonNull UUID writeCharacteristicUuid,
+            @NonNull UUID associationServiceUuid,
+            @NonNull UUID reconnectServiceUuid,
+            @NonNull UUID writeCharacteristicUuid,
             @NonNull UUID readCharacteristicUuid) {
         super(connectedDeviceStorage);
         mBlePeripheralManager = blePeripheralManager;
         mAssociationServiceUuid = associationServiceUuid;
+        mReconnectServiceUuid = reconnectServiceUuid;
         mDescriptor.setValue(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
         mWriteCharacteristic = new BluetoothGattCharacteristic(writeCharacteristicUuid,
                 BluetoothGattCharacteristic.PROPERTY_NOTIFY,
@@ -171,6 +202,8 @@ public class CarBlePeripheralManager extends CarBleManager {
         mAssociationCallback = null;
         mBlePeripheralManager.cleanup();
         mConnectedDevices.clear();
+        mReconnectDeviceId = null;
+        mReconnectChallenge = null;
     }
 
     /** Attempt to connect to device with provided id within set timeout period. */
@@ -185,7 +218,7 @@ public class CarBlePeripheralManager extends CarBleManager {
 
         // Clear any previous session before starting a new one.
         reset();
-
+        mReconnectDeviceId = deviceId.toString();
         mAdvertiseCallback = new AdvertiseCallback() {
             @Override
             public void onStartSuccess(AdvertiseSettings settingsInEffect) {
@@ -199,7 +232,38 @@ public class CarBlePeripheralManager extends CarBleManager {
         mBlePeripheralManager.unregisterCallback(mAssociationPeripheralCallback);
         mBlePeripheralManager.registerCallback(mReconnectPeripheralCallback);
         mTimeoutHandler.removeCallbacks(mTimeoutRunnable);
-        startAdvertising(deviceId, mAdvertiseCallback, /* includeDeviceName = */ false);
+        byte[] advertiseData = createReconnectData(mReconnectDeviceId);
+        if (advertiseData == null) {
+            loge(TAG, "Unable to create advertisement data. Aborting reconnect.");
+            return;
+        }
+        startAdvertising(mReconnectServiceUuid, mAdvertiseCallback, /* includeDeviceName= */ false,
+                advertiseData);
+    }
+
+    /**
+     * Create data for reconnection advertisement.
+     *
+     * <p></p><p>Process:</p>
+     * <ol>
+     * <li>Generate random {@value SALT_BYTES} byte salt and zero-pad to
+     * {@value TOTAL_AD_DATA_BYTES} bytes.
+     * <li>Hash with stored challenge secret and truncate to {@value TRUNCATED_BYTES} bytes.
+     * <li>Concatenate hashed {@value TRUNCATED_BYTES} bytes with salt and return.
+     * </ol>
+     */
+    @Nullable
+    private byte[] createReconnectData(String deviceId) {
+        byte[] salt = ByteUtils.randomBytes(SALT_BYTES);
+        byte[] zeroPadded = ByteUtils.concatByteArrays(salt,
+                new byte[TOTAL_AD_DATA_BYTES - SALT_BYTES]);
+        mReconnectChallenge = mStorage.hashWithChallengeSecret(deviceId, zeroPadded);
+        if (mReconnectChallenge == null) {
+            return null;
+        }
+        return ByteUtils.concatByteArrays(Arrays.copyOf(mReconnectChallenge, TRUNCATED_BYTES),
+                salt);
+
     }
 
     @Nullable
@@ -256,12 +320,102 @@ public class CarBlePeripheralManager extends CarBleManager {
         reset();
     }
 
+    /** Start the association with a new device using out of band verification code exchange */
+    public void startOutOfBandAssociation(@NonNull BluetoothDevice bluetoothDevice,
+            @NonNull OobConnectionManager oobConnectionManager,
+            @NonNull AssociationCallback callback) {
+
+        logd(TAG, "Starting out of band association.");
+        reset();
+        mAssociationCallback = callback;
+        addConnectedDevice(bluetoothDevice, /* isReconnect= */ false, /* isOob= */ true);
+        BleDevice connectedDevice = getConnectedDevice();
+        if (connectedDevice == null || connectedDevice.mSecureChannel == null) {
+            loge(TAG, "Connected device or secure channel are null");
+            return;
+        }
+
+        logd(TAG, "Setting out of band verification listener.");
+        ((AssociationSecureChannel) connectedDevice.mSecureChannel)
+                .setShowVerificationCodeListener(
+                        code -> {
+                            logd(TAG, "onShowVerificationCode called for out of band exchange");
+                            if (!isAssociating()) {
+                                loge(TAG, "No valid callback for association.");
+                                return;
+                            }
+
+                            performOutOfBandVerification(code.getBytes(), connectedDevice,
+                                    oobConnectionManager);
+                        });
+    }
+
+    private void performOutOfBandVerification(byte[] code, BleDevice connectedDevice,
+            OobConnectionManager oobConnectionManager) {
+        byte[] encryptedCode;
+        try {
+            encryptedCode = oobConnectionManager.encryptVerificationCode(code);
+        } catch (InvalidKeyException | InvalidAlgorithmParameterException
+                | IllegalBlockSizeException | BadPaddingException e) {
+            loge(TAG, "Encryption failed for verification code exchange.", e);
+            connectedDevice.mSecureChannel.notifySecureChannelFailure(
+                    CHANNEL_ERROR_INVALID_HANDSHAKE);
+            return;
+        }
+
+        Handler handler = Handler.getMain();
+        SecureBleChannel.Callback oobExchangeCallback = new SecureBleChannel.Callback() {
+            @Override
+            public void onMessageReceived(DeviceMessage deviceMessage) {
+                handler.removeCallbacksAndMessages(null);
+                connectedDevice.mSecureChannel.unregisterCallback(this);
+                connectedDevice.mSecureChannel.registerCallback(mSecureChannelCallback);
+
+                byte[] serverEncryptedCode = deviceMessage.getMessage();
+                byte[] decryptedCode;
+                try {
+                    decryptedCode =
+                            oobConnectionManager.decryptVerificationCode(serverEncryptedCode);
+                } catch (InvalidKeyException | InvalidAlgorithmParameterException
+                        | IllegalBlockSizeException | BadPaddingException e) {
+                    loge(TAG, "Decryption failed for verification code exchange", e);
+                    connectedDevice.mSecureChannel.notifySecureChannelFailure(
+                            CHANNEL_ERROR_INVALID_HANDSHAKE);
+                    return;
+                }
+
+                if (!Arrays.equals(code, decryptedCode)) {
+                    loge(TAG, "Exchanged verification codes don't match. Code is "
+                            + new String(code) + "and decrypted code is "
+                            + new String(decryptedCode));
+                    connectedDevice.mSecureChannel.notifySecureChannelFailure(
+                            CHANNEL_ERROR_INVALID_HANDSHAKE);
+                }
+            }
+        };
+
+        connectedDevice.mSecureChannel.unregisterCallback(mSecureChannelCallback);
+        connectedDevice.mSecureChannel.registerCallback(oobExchangeCallback);
+
+        handler.postDelayed(() -> {
+            connectedDevice.mSecureChannel.unregisterCallback(oobExchangeCallback);
+            connectedDevice.mSecureChannel.registerCallback(mSecureChannelCallback);
+
+            loge(TAG, "Verification code exchange failed due to a timeout.");
+            connectedDevice.mSecureChannel.notifySecureChannelFailure(
+                    CHANNEL_ERROR_INVALID_HANDSHAKE);
+        }, OOB_CODE_EXCHANGE_TIMEOUT.toMillis());
+
+        connectedDevice.mSecureChannel.sendHandshakeMessage(encryptedCode,
+                /* isEncrypted= */ false);
+    }
+
     private void attemptAssociationAdvertising(@NonNull String adapterName,
             @NonNull AssociationCallback callback) {
         if (mOriginalBluetoothName != null
                 && adapterName.equals(BluetoothAdapter.getDefaultAdapter().getName())) {
             startAdvertising(mAssociationServiceUuid, mAdvertiseCallback,
-                    /* includeDeviceName = */ true);
+                    /* includeDeviceName= */ true, /* serviceData= */ null);
             return;
         }
 
@@ -278,17 +432,21 @@ public class CarBlePeripheralManager extends CarBleManager {
     }
 
     private void startAdvertising(@NonNull UUID serviceUuid, @NonNull AdvertiseCallback callback,
-            boolean includeDeviceName) {
+            boolean includeDeviceName, @Nullable byte[] serviceData) {
         BluetoothGattService gattService = new BluetoothGattService(serviceUuid,
                 BluetoothGattService.SERVICE_TYPE_PRIMARY);
         gattService.addCharacteristic(mWriteCharacteristic);
         gattService.addCharacteristic(mReadCharacteristic);
 
-        AdvertiseData advertiseData = new AdvertiseData.Builder()
-                .setIncludeDeviceName(includeDeviceName)
-                .addServiceUuid(new ParcelUuid(serviceUuid))
-                .build();
-        mBlePeripheralManager.startAdvertising(gattService, advertiseData, callback);
+        AdvertiseData.Builder builder = new AdvertiseData.Builder()
+                .setIncludeDeviceName(includeDeviceName);
+        ParcelUuid uuid = new ParcelUuid(serviceUuid);
+        builder.addServiceUuid(uuid);
+        if (serviceData != null) {
+            builder.addServiceData(uuid, serviceData);
+        }
+
+        mBlePeripheralManager.startAdvertising(gattService, builder.build(), callback);
     }
 
     /** Notify that the user has accepted a pairing code or other out-of-band confirmation. */
@@ -299,7 +457,8 @@ public class CarBlePeripheralManager extends CarBleManager {
             return;
         }
 
-        SecureBleChannel secureChannel = getConnectedDevice().mSecureChannel;
+        AssociationSecureChannel secureChannel =
+                (AssociationSecureChannel) getConnectedDevice().mSecureChannel;
         if (secureChannel == null) {
             disconnectWithError("Null SecureBleChannel found for the current connected device "
                     + "when out-of-band confirmation received.");
@@ -334,6 +493,9 @@ public class CarBlePeripheralManager extends CarBleManager {
 
     private void disconnectWithError(@NonNull String errorMessage) {
         loge(TAG, errorMessage);
+        if (isAssociating()) {
+            mAssociationCallback.onAssociationError(DEVICE_ERROR_INVALID_HANDSHAKE);
+        }
         reset();
     }
 
@@ -362,6 +524,10 @@ public class CarBlePeripheralManager extends CarBleManager {
     }
 
     private void addConnectedDevice(BluetoothDevice device, boolean isReconnect) {
+        addConnectedDevice(device, isReconnect, /* isOob= */ false);
+    }
+
+    private void addConnectedDevice(BluetoothDevice device, boolean isReconnect, boolean isOob) {
         EventLog.onDeviceConnected();
         mBlePeripheralManager.stopAdvertising(mAdvertiseCallback);
         mTimeoutHandler.removeCallbacks(mTimeoutRunnable);
@@ -375,13 +541,31 @@ public class CarBlePeripheralManager extends CarBleManager {
 
         BleDeviceMessageStream secureStream = new BleDeviceMessageStream(mBlePeripheralManager,
                 device, mWriteCharacteristic, mReadCharacteristic);
+        secureStream.setMessageReceivedErrorListener(
+                exception -> {
+                    disconnectWithError("Error occurred in stream: " + exception.getMessage());
+                });
         secureStream.setMaxWriteSize(mWriteSize);
-        SecureBleChannel secureChannel = new SecureBleChannel(secureStream, mStorage, isReconnect,
-                EncryptionRunnerFactory.newRunner());
+        SecureBleChannel secureChannel;
+        // TODO(b/157492943): Define an out of band version of ReconnectSecureChannel
+        if (isReconnect) {
+            secureChannel = new ReconnectSecureChannel(secureStream, mStorage, mReconnectDeviceId,
+                    mReconnectChallenge);
+        } else if (isOob) {
+            secureChannel = new AssociationSecureChannel(secureStream, mStorage,
+                    EncryptionRunnerFactory.newRunner(OOB_UKEY2));
+        } else {
+            secureChannel = new AssociationSecureChannel(secureStream, mStorage);
+        }
         secureChannel.registerCallback(mSecureChannelCallback);
-        BleDevice bleDevice = new BleDevice(device, /* gatt = */ null);
+        BleDevice bleDevice = new BleDevice(device, /* gatt= */ null);
         bleDevice.mSecureChannel = secureChannel;
         addConnectedDevice(bleDevice);
+        if (isReconnect) {
+            setDeviceId(mReconnectDeviceId);
+            mReconnectDeviceId = null;
+            mReconnectChallenge = null;
+        }
     }
 
     private void setMtuSize(int mtuSize) {
@@ -418,7 +602,7 @@ public class CarBlePeripheralManager extends CarBleManager {
 
                 @Override
                 public void onRemoteDeviceDisconnected(BluetoothDevice device) {
-                    String deviceId = null;
+                    String deviceId = mReconnectDeviceId;
                     BleDevice connectedDevice = getConnectedDevice(device);
                     // Reset before invoking callbacks to avoid a race condition with reconnect
                     // logic.
@@ -457,19 +641,20 @@ public class CarBlePeripheralManager extends CarBleManager {
                 @Override
                 public void onRemoteDeviceConnected(BluetoothDevice device) {
                     resetBluetoothAdapterName();
-                    addConnectedDevice(device, /* isReconnect = */ false);
+                    addConnectedDevice(device, /* isReconnect= */ false);
                     BleDevice connectedDevice = getConnectedDevice();
                     if (connectedDevice == null || connectedDevice.mSecureChannel == null) {
                         return;
                     }
-                    connectedDevice.mSecureChannel.setShowVerificationCodeListener(
-                            code -> {
-                                if (!isAssociating()) {
-                                    loge(TAG, "No valid callback for association.");
-                                    return;
-                                }
-                                mAssociationCallback.onVerificationCodeAvailable(code);
-                            });
+                    ((AssociationSecureChannel) connectedDevice.mSecureChannel)
+                            .setShowVerificationCodeListener(
+                                    code -> {
+                                        if (!isAssociating()) {
+                                            loge(TAG, "No valid callback for association.");
+                                            return;
+                                        }
+                                        mAssociationCallback.onVerificationCodeAvailable(code);
+                                    });
                 }
 
                 @Override
@@ -510,7 +695,7 @@ public class CarBlePeripheralManager extends CarBleManager {
                                 + "association of that device for current user.");
                         mStorage.addAssociatedDeviceForActiveUser(
                                 new AssociatedDevice(deviceId, mClientDeviceAddress,
-                                        mClientDeviceName, /* isConnectionEnabled = */ true));
+                                        mClientDeviceName, /* isConnectionEnabled= */ true));
                         if (mAssociationCallback != null) {
                             mAssociationCallback.onAssociationCompleted(deviceId);
                             mAssociationCallback = null;
@@ -532,8 +717,9 @@ public class CarBlePeripheralManager extends CarBleManager {
 
                     if (isAssociating()) {
                         mAssociationCallback.onAssociationError(error);
-                        disconnectWithError("Error while establishing secure connection.");
                     }
+
+                    disconnectWithError("Error while establishing secure connection.");
                 }
 
                 @Override
@@ -548,7 +734,7 @@ public class CarBlePeripheralManager extends CarBleManager {
                             + " with " + deviceMessage.getMessage().length + " bytes in its "
                             + "payload. Notifying " + mCallbacks.size() + " callbacks.");
                     mCallbacks.invoke(
-                            callback ->callback.onMessageReceived(connectedDevice.mDeviceId,
+                            callback -> callback.onMessageReceived(connectedDevice.mDeviceId,
                                     deviceMessage));
                 }
 
@@ -556,6 +742,7 @@ public class CarBlePeripheralManager extends CarBleManager {
                 public void onMessageReceivedError(Exception exception) {
                     // TODO(b/143879960) Extend the message error from here to continue up the
                     // chain.
+                    disconnectWithError("Error while receiving message.");
                 }
 
                 @Override
