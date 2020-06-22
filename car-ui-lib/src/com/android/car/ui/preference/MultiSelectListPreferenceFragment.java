@@ -39,6 +39,7 @@ import com.android.car.ui.recyclerview.CarUiListItemAdapter;
 import com.android.car.ui.recyclerview.CarUiRecyclerView;
 import com.android.car.ui.toolbar.Toolbar;
 import com.android.car.ui.toolbar.ToolbarController;
+import com.android.car.ui.utils.CarUiUtils;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -53,11 +54,20 @@ public class MultiSelectListPreferenceFragment extends Fragment implements Inset
 
     private CarUiMultiSelectListPreference mPreference;
     private Set<String> mNewValues;
+    private ToolbarController mToolbar;
+    private final Toolbar.OnBackListener mOnBackListener = () -> {
+        if (mPreference.callChangeListener(mNewValues)) {
+            mPreference.setValues(mNewValues);
+        }
+
+        return false;
+    };
 
     /**
      * Returns a new instance of {@link MultiSelectListPreferenceFragment} for the {@link
      * CarUiMultiSelectListPreference} with the given {@code key}.
      */
+    @NonNull
     static MultiSelectListPreferenceFragment newInstance(String key) {
         MultiSelectListPreferenceFragment fragment = new MultiSelectListPreferenceFragment();
         Bundle b = new Bundle(/* capacity= */ 1);
@@ -81,13 +91,13 @@ public class MultiSelectListPreferenceFragment extends Fragment implements Inset
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        final CarUiRecyclerView recyclerView = view.requireViewById(R.id.list);
-        ToolbarController toolbar = CarUi.getToolbar(requireActivity());
+        final CarUiRecyclerView recyclerView = CarUiUtils.requireViewByRefId(view, R.id.list);
+        mToolbar = CarUi.getToolbar(requireActivity());
 
         // TODO(b/150230923) remove the code for the old toolbar height change when apps are ready
-        if (toolbar == null) {
-            Toolbar toolbarView = view.requireViewById(R.id.toolbar);
-            toolbar = toolbarView;
+        if (mToolbar == null) {
+            Toolbar toolbarView = CarUiUtils.requireViewByRefId(view, R.id.toolbar);
+            mToolbar = toolbarView;
 
             recyclerView.setPadding(0, toolbarView.getHeight(), 0, 0);
             toolbarView.registerToolbarHeightChangeListener(newHeight -> {
@@ -104,8 +114,8 @@ public class MultiSelectListPreferenceFragment extends Fragment implements Inset
         mPreference = getPreference();
 
         recyclerView.setClipToPadding(false);
-        toolbar.setTitle(mPreference.getTitle());
-        toolbar.setState(Toolbar.State.SUBPAGE);
+        mToolbar.setTitle(mPreference.getTitle());
+        mToolbar.setState(Toolbar.State.SUBPAGE);
 
         mNewValues = new HashSet<>(mPreference.getValues());
         CharSequence[] entries = mPreference.getEntries();
@@ -146,23 +156,22 @@ public class MultiSelectListPreferenceFragment extends Fragment implements Inset
 
         CarUiListItemAdapter adapter = new CarUiListItemAdapter(listItems);
         recyclerView.setAdapter(adapter);
-
-        toolbar.registerOnBackListener(() -> {
-            if (mPreference.callChangeListener(mNewValues)) {
-                mPreference.setValues(mNewValues);
-            }
-
-            return false;
-        });
     }
 
     @Override
     public void onStart() {
         super.onStart();
+        mToolbar.registerOnBackListener(mOnBackListener);
         Insets insets = CarUi.getInsets(getActivity());
         if (insets != null) {
             onCarUiInsetsChanged(insets);
         }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        mToolbar.unregisterOnBackListener(mOnBackListener);
     }
 
     private CarUiMultiSelectListPreference getPreference() {
@@ -197,9 +206,9 @@ public class MultiSelectListPreferenceFragment extends Fragment implements Inset
     }
 
     @Override
-    public void onCarUiInsetsChanged(Insets insets) {
+    public void onCarUiInsetsChanged(@NonNull Insets insets) {
         View view = requireView();
-        view.requireViewById(R.id.list)
+        CarUiUtils.requireViewByRefId(view, R.id.list)
                 .setPadding(0, insets.getTop(), 0, insets.getBottom());
         view.setPadding(insets.getLeft(), 0, insets.getRight(), 0);
     }

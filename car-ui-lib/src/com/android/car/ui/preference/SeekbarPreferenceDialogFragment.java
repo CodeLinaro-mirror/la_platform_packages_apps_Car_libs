@@ -21,6 +21,8 @@ import android.content.DialogInterface;
 import android.os.Bundle;
 import android.view.View;
 
+import androidx.annotation.NonNull;
+
 /**
  * A fragment that provides a layout with a seekbar within a dialog.
  */
@@ -39,10 +41,10 @@ public class SeekbarPreferenceDialogFragment extends PreferenceDialogFragment {
     }
 
     @Override
-    protected void onBindDialogView(View view) {
+    protected void onBindDialogView(@NonNull View view) {
         super.onBindDialogView(view);
 
-        IDialogFragmentCallbacks dialogPreference = (IDialogFragmentCallbacks) getPreference();
+        DialogFragmentCallbacks dialogPreference = (DialogFragmentCallbacks) getPreference();
         dialogPreference.onBindDialogView(view);
     }
 
@@ -50,19 +52,19 @@ public class SeekbarPreferenceDialogFragment extends PreferenceDialogFragment {
     public void onClick(DialogInterface dialog, int which) {
         super.onClick(dialog, which);
 
-        IDialogFragmentCallbacks dialogPreference = (IDialogFragmentCallbacks) getPreference();
+        DialogFragmentCallbacks dialogPreference = (DialogFragmentCallbacks) getPreference();
         dialogPreference.onClick(dialog, which);
     }
 
     @Override
     protected void onDialogClosed(boolean positiveResult) {
-        IDialogFragmentCallbacks dialogPreference = (IDialogFragmentCallbacks) getPreference();
+        DialogFragmentCallbacks dialogPreference = (DialogFragmentCallbacks) getPreference();
         dialogPreference.onDialogClosed(positiveResult);
     }
 
     @Override
-    protected void onPrepareDialogBuilder(AlertDialog.Builder builder) {
-        IDialogFragmentCallbacks dialogPreference = (IDialogFragmentCallbacks) getPreference();
+    protected void onPrepareDialogBuilder(@NonNull AlertDialog.Builder builder) {
+        DialogFragmentCallbacks dialogPreference = (DialogFragmentCallbacks) getPreference();
         dialogPreference.onPrepareDialogBuilder(builder);
     }
 }

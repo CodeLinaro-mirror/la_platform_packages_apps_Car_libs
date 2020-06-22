@@ -21,9 +21,11 @@ import android.content.res.TypedArray;
 import android.util.AttributeSet;
 import android.view.View;
 
+import androidx.annotation.NonNull;
 import androidx.preference.PreferenceViewHolder;
 
 import com.android.car.ui.R;
+import com.android.car.ui.utils.CarUiUtils;
 
 /**
  * A preference which can perform two actions. The secondary action is shown by default.
@@ -65,6 +67,7 @@ public class CarUiTwoActionPreference extends CarUiPreference {
         mIsActionShown = preferenceAttributes.getBoolean(
                 R.styleable.CarUiTwoActionPreference_actionShown, true);
         setShowChevron(false);
+        preferenceAttributes.recycle();
     }
 
     /**
@@ -85,8 +88,9 @@ public class CarUiTwoActionPreference extends CarUiPreference {
     @Override
     public void onBindViewHolder(PreferenceViewHolder holder) {
         super.onBindViewHolder(holder);
-        View actionContainer = holder.findViewById(R.id.action_widget_container);
-        View widgetFrame = holder.findViewById(android.R.id.widget_frame);
+        View actionContainer = CarUiUtils.findViewByRefId(holder.itemView,
+                R.id.action_widget_container);
+        View widgetFrame = CarUiUtils.findViewByRefId(holder.itemView, android.R.id.widget_frame);
         if (mIsActionShown) {
             actionContainer.setVisibility(View.VISIBLE);
             onBindWidgetFrame(widgetFrame);
@@ -102,6 +106,6 @@ public class CarUiTwoActionPreference extends CarUiPreference {
      *
      * @param widgetFrame The widget frame which controls the 2nd action.
      */
-    protected void onBindWidgetFrame(View widgetFrame) {
+    protected void onBindWidgetFrame(@NonNull View widgetFrame) {
     }
 }
