@@ -16,10 +16,12 @@
 
 package com.android.car.ui.preference;
 
+import androidx.annotation.NonNull;
+
 /**
  * Interface for preferences to handle clicks when its disabled.
  */
-public interface IDisabledPreferenceCallback {
+public interface DisabledPreferenceCallback {
 
     /**
      * Sets if the ripple effect should be shown on disabled preference.
@@ -29,5 +31,5 @@ public interface IDisabledPreferenceCallback {
     /**
      * Sets the message to be displayed when the disabled preference is clicked.
      */
-    default void setMessageToShowWhenDisabledPreferenceClicked(String message) {}
+    default void setMessageToShowWhenDisabledPreferenceClicked(@NonNull String message) {}
 }

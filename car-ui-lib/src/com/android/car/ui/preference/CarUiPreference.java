@@ -23,6 +23,7 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceViewHolder;
 
@@ -33,7 +34,7 @@ import com.android.car.ui.utils.CarUiUtils;
  * This class extends the base {@link Preference} class. Adds the support to add a drawable icon to
  * the preference if there is one of fragment, intent or onPreferenceClickListener set.
  */
-public class CarUiPreference extends Preference implements IDisabledPreferenceCallback {
+public class CarUiPreference extends Preference implements DisabledPreferenceCallback {
 
     private Context mContext;
     private boolean mShowChevron;
@@ -73,6 +74,8 @@ public class CarUiPreference extends Preference implements IDisabledPreferenceCa
         mShowChevron = a.getBoolean(R.styleable.CarUiPreference_showChevron, true);
         mShouldShowRippleOnDisabledPreference = a.getBoolean(
                 R.styleable.CarUiPreference_showRippleOnDisabledPreference, false);
+
+        a.recycle();
     }
 
 
@@ -133,7 +136,7 @@ public class CarUiPreference extends Preference implements IDisabledPreferenceCa
     }
 
     @Override
-    public void setMessageToShowWhenDisabledPreferenceClicked(String message) {
+    public void setMessageToShowWhenDisabledPreferenceClicked(@NonNull String message) {
         mMessageToShowWhenDisabledPreferenceClicked = message;
     }
 }
