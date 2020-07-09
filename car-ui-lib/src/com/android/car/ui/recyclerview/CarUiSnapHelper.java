@@ -68,6 +68,12 @@ public class CarUiSnapHelper extends LinearSnapHelper {
     public int[] calculateDistanceToFinalSnap(
             @NonNull LayoutManager layoutManager, @NonNull View targetView) {
         int[] out = new int[2];
+
+        // Don't snap when not in touch mode, i.e. when using rotary.
+        if (!mRecyclerView.isInTouchMode()) {
+            return out;
+        }
+
         if (layoutManager.canScrollHorizontally()) {
             out[0] = distanceToTopMargin(targetView, getHorizontalHelper(layoutManager));
         }
@@ -173,15 +179,6 @@ public class CarUiSnapHelper extends LinearSnapHelper {
         // Return null if the childToReturn is not valid. This allows the user to scroll freely
         // with no snapping. This can allow them to see the entire view.
         return isValidSnapView(childToReturn, orientationHelper) ? childToReturn : null;
-    }
-
-    private View findViewIfScrollable(LayoutManager layoutManager) {
-        if (layoutManager.canScrollVertically()) {
-            return findTopView(layoutManager, getVerticalHelper(layoutManager));
-        } else if (layoutManager.canScrollHorizontally()) {
-            return findTopView(layoutManager, getHorizontalHelper(layoutManager));
-        }
-        return null;
     }
 
     private static int distanceToTopMargin(@NonNull View targetView, OrientationHelper helper) {

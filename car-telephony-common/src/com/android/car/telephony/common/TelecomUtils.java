@@ -38,6 +38,8 @@ import android.provider.Settings;
 import android.telecom.Call;
 import android.telephony.PhoneNumberUtils;
 import android.telephony.TelephonyManager;
+import android.text.BidiFormatter;
+import android.text.TextDirectionHeuristics;
 import android.text.TextUtils;
 import android.widget.ImageView;
 
@@ -66,6 +68,7 @@ import java.util.concurrent.CompletableFuture;
 public class TelecomUtils {
     private static final String TAG = "CD.TelecomUtils";
     private static final int PII_STRING_LENGTH = 4;
+    private static final String COUNTRY_US = "US";
 
     private static String sVoicemailNumber;
     private static TelephonyManager sTelephonyManager;
@@ -119,7 +122,7 @@ public class TelecomUtils {
             return "";
         }
 
-        String countryIso = getCurrentCountryIso(context);
+        String countryIso = getCurrentCountryIsoFromLocale(context);
         L.d(TAG, "PhoneNumberUtils.formatNumberToE16, number: "
                     + piiLog(number) + ", country: " + countryIso);
 
@@ -153,13 +156,25 @@ public class TelecomUtils {
         }
         if (countryIso == null || countryIso.length() != 2) {
             L.w(TAG, "Invalid locale, falling back to US");
-            countryIso = "US";
+            countryIso = COUNTRY_US;
         }
         return countryIso;
     }
 
     private static String getCurrentCountryIso(Context context) {
         return getCurrentCountryIso(context, Locale.getDefault());
+    }
+
+    private static String getCurrentCountryIsoFromLocale(Context context) {
+        String countryIso;
+        countryIso = context.getResources().getConfiguration().getLocales().get(0).getCountry();
+
+        if (countryIso == null) {
+            L.w(TAG, "Invalid locale, falling back to US");
+            countryIso = COUNTRY_US;
+        }
+
+        return countryIso;
     }
 
     /**
@@ -562,6 +577,13 @@ public class TelecomUtils {
         roundedBitmapDrawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
         roundedBitmapDrawable.draw(canvas);
         return Icon.createWithBitmap(result);
+    }
+
+    /**
+     * Sets the direction of a string, used for displaying phone numbers.
+     */
+    public static String getBidiWrappedNumber(String string) {
+        return BidiFormatter.getInstance().unicodeWrap(string, TextDirectionHeuristics.LTR);
     }
 
     private static Uri makeResourceUri(Context context, int resourceId) {
