@@ -16,6 +16,8 @@
 
 package com.android.car.ui.recyclerview;
 
+import static com.android.car.ui.utils.CarUiUtils.requireViewByRefId;
+
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -50,7 +52,7 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
     static final int VIEW_TYPE_LIST_ITEM = 1;
     static final int VIEW_TYPE_LIST_HEADER = 2;
 
-    private List<? extends CarUiListItem> mItems;
+    private final List<? extends CarUiListItem> mItems;
     private int mMaxItems = CarUiRecyclerView.ItemCap.UNLIMITED;
 
     public CarUiListItemAdapter(List<? extends CarUiListItem> items) {
@@ -108,7 +110,7 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
                 CarUiListItem item = mItems.get(position);
                 if (!(item instanceof CarUiContentListItem)) {
                     throw new IllegalStateException(
-                            "Expected item to be bound to viewholder to be instance of "
+                            "Expected item to be bound to viewHolder to be instance of "
                                     + "CarUiContentListItem.");
                 }
 
@@ -122,7 +124,7 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
                 CarUiListItem header = mItems.get(position);
                 if (!(header instanceof CarUiHeaderListItem)) {
                     throw new IllegalStateException(
-                            "Expected item to be bound to viewholder to be instance of "
+                            "Expected item to be bound to viewHolder to be instance of "
                                     + "CarUiHeaderListItem.");
                 }
 
@@ -168,21 +170,21 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
 
         ListItemViewHolder(@NonNull View itemView) {
             super(itemView);
-            mTitle = itemView.requireViewById(R.id.title);
-            mBody = itemView.requireViewById(R.id.body);
-            mIcon = itemView.requireViewById(R.id.icon);
-            mContentIcon = itemView.requireViewById(R.id.content_icon);
-            mAvatarIcon = itemView.requireViewById(R.id.avatar_icon);
-            mIconContainer = itemView.requireViewById(R.id.icon_container);
-            mActionContainer = itemView.requireViewById(R.id.action_container);
-            mActionDivider = itemView.requireViewById(R.id.action_divider);
-            mSwitch = itemView.requireViewById(R.id.switch_widget);
-            mCheckBox = itemView.requireViewById(R.id.checkbox_widget);
-            mRadioButton = itemView.requireViewById(R.id.radio_button_widget);
-            mSupplementalIcon = itemView.requireViewById(R.id.supplemental_icon);
-            mReducedTouchInterceptor = itemView.requireViewById(R.id.reduced_touch_interceptor);
-            mTouchInterceptor = itemView.requireViewById(R.id.touch_interceptor);
-            mActionContainerTouchInterceptor = itemView.requireViewById(
+            mTitle = requireViewByRefId(itemView, R.id.title);
+            mBody = requireViewByRefId(itemView, R.id.body);
+            mIcon = requireViewByRefId(itemView, R.id.icon);
+            mContentIcon = requireViewByRefId(itemView, R.id.content_icon);
+            mAvatarIcon = requireViewByRefId(itemView, R.id.avatar_icon);
+            mIconContainer = requireViewByRefId(itemView, R.id.icon_container);
+            mActionContainer = requireViewByRefId(itemView, R.id.action_container);
+            mActionDivider = requireViewByRefId(itemView, R.id.action_divider);
+            mSwitch = requireViewByRefId(itemView, R.id.switch_widget);
+            mCheckBox = requireViewByRefId(itemView, R.id.checkbox_widget);
+            mRadioButton = requireViewByRefId(itemView, R.id.radio_button_widget);
+            mSupplementalIcon = requireViewByRefId(itemView, R.id.supplemental_icon);
+            mReducedTouchInterceptor = requireViewByRefId(itemView, R.id.reduced_touch_interceptor);
+            mTouchInterceptor = requireViewByRefId(itemView, R.id.touch_interceptor);
+            mActionContainerTouchInterceptor = requireViewByRefId(itemView,
                     R.id.action_container_touch_interceptor);
         }
 
@@ -264,19 +266,24 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
                 case RADIO_BUTTON:
                     bindCompoundButton(item, mRadioButton, itemOnClickListener);
                     break;
+                case CHEVRON:
+                    mSupplementalIcon.setVisibility(View.VISIBLE);
+                    mSupplementalIcon.setImageDrawable(itemView.getContext().getDrawable(
+                            R.drawable.car_ui_preference_icon_chevron));
+                    mActionContainer.setVisibility(View.VISIBLE);
+                    mTouchInterceptor.setVisibility(View.VISIBLE);
+                    mTouchInterceptor.setOnClickListener(v -> {
+                        if (itemOnClickListener != null) {
+                            itemOnClickListener.onClick(item);
+                        }
+                    });
+                    mReducedTouchInterceptor.setVisibility(View.GONE);
+                    mActionContainerTouchInterceptor.setVisibility(View.GONE);
+                    break;
                 case ICON:
                     mSupplementalIcon.setVisibility(View.VISIBLE);
                     mSupplementalIcon.setImageDrawable(item.getSupplementalIcon());
                     mActionContainer.setVisibility(View.VISIBLE);
-                    mActionContainerTouchInterceptor.setOnClickListener(
-                            (container) -> {
-                                if (item.getSupplementalIconOnClickListener() != null) {
-                                    item.getSupplementalIconOnClickListener().onClick(mIcon);
-                                }
-                                if (itemOnClickListener != null) {
-                                    itemOnClickListener.onClick(item);
-                                }
-                            });
 
                     // If the icon has a click listener, use a reduced touch interceptor to create
                     // two distinct touch area; the action container and the remainder of the list
@@ -299,6 +306,15 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
                             }
                         });
                         mActionContainerTouchInterceptor.setVisibility(View.VISIBLE);
+                        mActionContainerTouchInterceptor.setOnClickListener(
+                                (container) -> {
+                                    if (item.getSupplementalIconOnClickListener() != null) {
+                                        item.getSupplementalIconOnClickListener().onClick(mIcon);
+                                    }
+                                    if (itemOnClickListener != null) {
+                                        itemOnClickListener.onClick(item);
+                                    }
+                                });
                         mTouchInterceptor.setVisibility(View.GONE);
                     }
                     break;
@@ -357,8 +373,8 @@ public class CarUiListItemAdapter extends RecyclerView.Adapter<RecyclerView.View
 
         HeaderViewHolder(@NonNull View itemView) {
             super(itemView);
-            mTitle = itemView.requireViewById(R.id.title);
-            mBody = itemView.requireViewById(R.id.body);
+            mTitle = requireViewByRefId(itemView, R.id.title);
+            mBody = requireViewByRefId(itemView, R.id.body);
         }
 
         private void bind(@NonNull CarUiHeaderListItem item) {

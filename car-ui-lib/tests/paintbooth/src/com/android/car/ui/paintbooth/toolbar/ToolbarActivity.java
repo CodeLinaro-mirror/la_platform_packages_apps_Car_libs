@@ -19,6 +19,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Pair;
 import android.view.LayoutInflater;
@@ -55,9 +56,13 @@ public class ToolbarActivity extends AppCompatActivity implements InsetsChangedL
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.car_ui_recycler_view_activity);
+        setContentView(getLayout());
 
-        ToolbarController toolbar = CarUi.requireToolbar(this);
+        ToolbarController toolbarNonFinal = CarUi.getToolbar(this);
+        if (toolbarNonFinal == null) {
+            toolbarNonFinal = requireViewById(R.id.toolbar);
+        }
+        ToolbarController toolbar = toolbarNonFinal;
         toolbar.setTitle(getTitle());
         toolbar.setState(Toolbar.State.SUBPAGE);
         toolbar.setLogo(R.drawable.ic_launcher);
@@ -85,33 +90,13 @@ public class ToolbarActivity extends AppCompatActivity implements InsetsChangedL
         mButtons.add(Pair.create("Change title", v ->
                 toolbar.setTitle(toolbar.getTitle() + " X")));
 
-        mButtons.add(Pair.create("Add subtitle", v -> {
-            toolbar.setSubtitle("subtitle");
-        }));
-
-        mButtons.add(Pair.create("Update subtitle every 1 sec", v -> {
-            final int[] count = {0};
-            Thread t = new Thread() {
-                @Override
-                public void run() {
-                    try {
-                        while (count[0] < 6) {
-                            Thread.sleep(1000);
-                            runOnUiThread(new Runnable() {
-                                @Override
-                                public void run() {
-                                    toolbar.setSubtitle(
-                                            "subtitle updating count: " + count[0]);
-                                    count[0]++;
-                                }
-                            });
-                        }
-                    } catch (InterruptedException e) {
-                        // Do nothing
-                    }
-                }
-            };
-            t.start();
+        mButtons.add(Pair.create("Add/Change subtitle", v -> {
+            CharSequence subtitle = toolbar.getSubtitle();
+            if (TextUtils.isEmpty(subtitle)) {
+                toolbar.setSubtitle("Subtitle");
+            } else {
+                toolbar.setSubtitle(subtitle + " X");
+            }
         }));
 
         mButtons.add(Pair.create(getString(R.string.toolbar_set_xml_resource), v -> {
@@ -346,8 +331,13 @@ public class ToolbarActivity extends AppCompatActivity implements InsetsChangedL
         prv.setAdapter(mAdapter);
     }
 
+    /** Override in subclasses to change the layout */
+    protected int getLayout() {
+        return R.layout.car_ui_recycler_view_activity;
+    }
+
     @Override
-    public void onCarUiInsetsChanged(Insets insets) {
+    public void onCarUiInsetsChanged(@NonNull Insets insets) {
         requireViewById(R.id.list)
                 .setPadding(0, insets.getTop(), 0, insets.getBottom());
         requireViewById(android.R.id.content)
