@@ -21,7 +21,10 @@ android_library {
     manifest: "car-ui-lib/AndroidManifest.xml",
     resource_dirs: ["car-ui-lib/src/main/res"],
     optimize: {
-        enabled: false,
+        proguard_flags_files: [
+            "car-ui-lib/proguard-rules.pro",
+            "car-ui-lib/proguard-rules-platform.pro",
+        ],
     },
     libs: ["android.car-stubs"],
     static_libs: [
@@ -103,7 +106,8 @@ android_test {
     static_libs: [
         "androidx.test.rules",
         "androidx.test.espresso.core",
-	"androidx.test.espresso.contrib",
+        "androidx.test.espresso.contrib",
+        "androidx.test.ext.junit",
         "car-ui-lib",
         "platform-test-annotations",
         "mockito-target-inline-minus-junit4",

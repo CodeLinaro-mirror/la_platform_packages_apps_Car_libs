@@ -20,13 +20,10 @@ import static android.view.View.LAYOUT_DIRECTION_LTR;
 import static android.view.View.LAYOUT_DIRECTION_RTL;
 import static android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS;
 
-import static com.android.car.ui.utils.RotaryConstants.FOCUS_ACTION_TYPE;
 import static com.android.car.ui.utils.RotaryConstants.FOCUS_AREA_BOTTOM_BOUND_OFFSET;
 import static com.android.car.ui.utils.RotaryConstants.FOCUS_AREA_LEFT_BOUND_OFFSET;
 import static com.android.car.ui.utils.RotaryConstants.FOCUS_AREA_RIGHT_BOUND_OFFSET;
 import static com.android.car.ui.utils.RotaryConstants.FOCUS_AREA_TOP_BOUND_OFFSET;
-import static com.android.car.ui.utils.RotaryConstants.FOCUS_DEFAULT;
-import static com.android.car.ui.utils.RotaryConstants.FOCUS_FIRST;
 
 import static com.google.common.truth.Truth.assertThat;
 
@@ -60,16 +57,20 @@ public class FocusAreaTest {
     private View mChild;
     private View mDefaultFocus;
     private View mNonChild;
+    private View mChild1;
+    private View mChild2;
 
     @Before
     public void setUp() {
         mActivity = mActivityRule.getActivity();
         mFocusArea = mActivity.findViewById(R.id.focus_area);
-        mFocusArea.registerFocusChangeListener();
+        mFocusArea.enableForegroundHighlight();
         mFocusArea2 = mActivity.findViewById(R.id.focus_area2);
         mChild = mActivity.findViewById(R.id.child);
         mDefaultFocus = mActivity.findViewById(R.id.default_focus);
         mNonChild = mActivity.findViewById(R.id.non_child);
+        mChild1 = mActivity.findViewById(R.id.child1);
+        mChild2 = mActivity.findViewById(R.id.child2);
     }
 
     @Test
@@ -112,10 +113,7 @@ public class FocusAreaTest {
 
     @Test
     public void testFocusOnDefaultFocus() throws Exception {
-        assertThat(mDefaultFocus.isFocused()).isFalse();
-
         Bundle bundle = new Bundle();
-        bundle.putInt(FOCUS_ACTION_TYPE, FOCUS_DEFAULT);
         CountDownLatch latch = new CountDownLatch(1);
         mFocusArea.post(() -> {
             mFocusArea.performAccessibilityAction(ACTION_FOCUS, bundle);
@@ -123,21 +121,6 @@ public class FocusAreaTest {
         });
         latch.await(WAIT_TIME_MS, TimeUnit.MILLISECONDS);
         assertThat(mDefaultFocus.isFocused()).isTrue();
-    }
-
-    @Test
-    public void testFocusOnFirstFocusable() throws Exception {
-        assertThat(mChild.isFocused()).isFalse();
-
-        Bundle bundle = new Bundle();
-        bundle.putInt(FOCUS_ACTION_TYPE, FOCUS_FIRST);
-        CountDownLatch latch = new CountDownLatch(1);
-        mFocusArea.post(() -> {
-            mFocusArea.performAccessibilityAction(ACTION_FOCUS, bundle);
-            latch.countDown();
-        });
-        latch.await(WAIT_TIME_MS, TimeUnit.MILLISECONDS);
-        assertThat(mChild.isFocused()).isTrue();
     }
 
     @Test
@@ -195,6 +178,24 @@ public class FocusAreaTest {
         AccessibilityNodeInfo node = mFocusArea2.createAccessibilityNodeInfo();
         assertBoundsOffset(node, left, top, right, bottom);
         node.recycle();
+    }
+
+    @Test
+    public void testLastFocusedViewRemoved() {
+        mChild1.post(() -> {
+            // Focus on mChild1 in mFocusArea2, then mChild in mFocusArea .
+            mChild1.requestFocus();
+            assertThat(mChild1.isFocused()).isTrue();
+            mChild.requestFocus();
+            assertThat(mChild.isFocused()).isTrue();
+
+            // Remove mChild1 in mFocusArea2, then Perform ACTION_FOCUS on mFocusArea2.
+            mFocusArea2.removeView(mChild1);
+            mFocusArea2.performAccessibilityAction(ACTION_FOCUS, null);
+
+            // mChild2 in mFocusArea2 should get focused.
+            assertThat(mChild2.isFocused()).isTrue();
+        });
     }
 
     private void assertBoundsOffset(

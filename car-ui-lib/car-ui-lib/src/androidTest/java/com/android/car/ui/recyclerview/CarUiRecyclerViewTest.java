@@ -16,6 +16,8 @@
 
 package com.android.car.ui.recyclerview;
 
+import static androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE;
+import static androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_SETTLING;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.PositionAssertions.isBottomAlignedWith;
@@ -52,7 +54,10 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.content.Context;
@@ -68,9 +73,10 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.OrientationHelper;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.IdlingRegistry;
 import androidx.test.espresso.IdlingResource;
-import androidx.test.rule.ActivityTestRule;
+import androidx.test.ext.junit.rules.ActivityScenarioRule;
 
 import com.android.car.ui.TestActivity;
 import com.android.car.ui.recyclerview.decorations.grid.GridDividerItemDecoration;
@@ -90,8 +96,10 @@ import java.util.Map;
 public class CarUiRecyclerViewTest {
 
     @Rule
-    public ActivityTestRule<TestActivity> mActivityRule =
-            new ActivityTestRule<>(TestActivity.class);
+    public ActivityScenarioRule<TestActivity> mActivityRule =
+            new ActivityScenarioRule<>(TestActivity.class);
+
+    ActivityScenario<TestActivity> mScenario = ActivityScenario.launch(TestActivity.class);
 
     private TestActivity mActivity;
     private Context mTestableContext;
@@ -99,9 +107,12 @@ public class CarUiRecyclerViewTest {
 
     @Before
     public void setUp() {
-        mActivity = mActivityRule.getActivity();
-        mTestableContext = spy(mActivity);
-        mTestableResources = spy(mActivity.getResources());
+        mScenario.onActivity(activity -> {
+            mActivity = activity;
+            mTestableContext = spy(mActivity);
+            mTestableResources = spy(mActivity.getResources());
+        });
+
         when(mTestableContext.getResources()).thenReturn(mTestableResources);
     }
 
@@ -441,13 +452,12 @@ public class CarUiRecyclerViewTest {
 
         View trackView = mActivity.requireViewById(R.id.car_ui_scrollbar_track);
         View thumbView = mActivity.requireViewById(R.id.car_ui_scrollbar_thumb);
-        // if you drag too far in a single step you'll stop selecting the thumb view
-        int numSteps = (int) Math.ceil(
-                trackView.getHeight() / (float) thumbView.getHeight() * 1.1f);
-        // drag and scroll to the middle
+        // if you drag too far in a single step you'll stop selecting the thumb view. Hence, drag
+        // 5 units at a time for 200 intervals and stop at the center of the track by limitY.
+
         onView(withId(R.id.car_ui_scrollbar_track)).perform(
                 performDrag(0f, (thumbView.getHeight() / 2f), 0,
-                        (trackView.getHeight() / 2f) / numSteps, numSteps, Float.MAX_VALUE,
+                        5, 200, Float.MAX_VALUE,
                         trackView.getHeight() / 2f));
         onView(withText(adapter.getItemText(25))).check(matches(isDisplayed()));
     }
@@ -479,6 +489,74 @@ public class CarUiRecyclerViewTest {
         // Move back up; this should disable the up button again.
         onView(withId(R.id.car_ui_scrollbar_page_up)).perform(click()).check(
                 matches(not(isEnabled())));
+    }
+
+    @Test
+    public void testPageUpScrollsWithoutSnap() {
+        RecyclerView.OnScrollListener scrollListener = mock(RecyclerView.OnScrollListener.class);
+
+        CarUiRecyclerView carUiRecyclerView = new CarUiRecyclerView(mTestableContext);
+        ViewGroup container = mActivity.findViewById(R.id.test_container);
+        container.post(() -> {
+            container.addView(carUiRecyclerView);
+            carUiRecyclerView.setAdapter(new TestAdapter(100));
+        });
+
+        IdlingRegistry.getInstance().register(new ScrollIdlingResource(carUiRecyclerView));
+
+        // Scroll down a few pages so that you can perform page up operations.
+        onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
+        onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
+        onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
+        onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
+
+        // Set a mocked scroll listener on the CarUiRecyclerView
+        carUiRecyclerView.addOnScrollListener(scrollListener);
+
+        onView(withId(R.id.car_ui_scrollbar_page_up)).perform(click());
+
+        // Verify that scroll operation only settles on the destination once. This means a single
+        // smooth scroll to the destination. If the scroll includes a secondary snap after an
+        // initial scroll, this callback will have more than one invocation.
+        verify(scrollListener, times(1)).onScrollStateChanged(carUiRecyclerView,
+                SCROLL_STATE_SETTLING);
+
+        onView(withId(R.id.car_ui_scrollbar_page_up)).perform(click());
+
+        // Make same verification as above for a second page up operation.
+        verify(scrollListener, times(2)).onScrollStateChanged(carUiRecyclerView,
+                SCROLL_STATE_SETTLING);
+    }
+
+    @Test
+    public void testPageDownScrollsWithoutSnap() {
+        RecyclerView.OnScrollListener scrollListener = mock(RecyclerView.OnScrollListener.class);
+
+        CarUiRecyclerView carUiRecyclerView = new CarUiRecyclerView(mTestableContext);
+        ViewGroup container = mActivity.findViewById(R.id.test_container);
+        container.post(() -> {
+            container.addView(carUiRecyclerView);
+            carUiRecyclerView.setAdapter(new TestAdapter(100));
+        });
+
+        IdlingRegistry.getInstance().register(new ScrollIdlingResource(carUiRecyclerView));
+
+        // Set a mocked scroll listener on the CarUiRecyclerView
+        carUiRecyclerView.addOnScrollListener(scrollListener);
+
+        onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
+
+        // Verify that scroll operation only settles on the destination once. This means a single
+        // smooth scroll to the destination. If the scroll includes a secondary snap after an
+        // initial scroll, this callback will have more than one invocation.
+        verify(scrollListener, times(1)).onScrollStateChanged(carUiRecyclerView,
+                SCROLL_STATE_SETTLING);
+
+        onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
+
+        // Make same verification as above for a second page down operation.
+        verify(scrollListener, times(2)).onScrollStateChanged(carUiRecyclerView,
+                SCROLL_STATE_SETTLING);
     }
 
     @Test
@@ -585,7 +663,7 @@ public class CarUiRecyclerViewTest {
         // Making sure we've reached end of the recyclerview, after
         // adding bottom padding
         assertThat(orientationHelper.getDecoratedEnd(longItem)
-                + carUiRecyclerView.getPaddingBottom(),
+                        + carUiRecyclerView.getPaddingBottom(),
                 is(equalTo(carUiRecyclerView.getHeight())));
     }
 
@@ -737,7 +815,7 @@ public class CarUiRecyclerViewTest {
         // Making sure we've reached end of the recyclerview, after
         // adding bottom padding
         assertThat(orientationHelper.getDecoratedEnd(longItem)
-                + carUiRecyclerView.getPaddingBottom(),
+                        + carUiRecyclerView.getPaddingBottom(),
                 is(equalTo(carUiRecyclerView.getHeight())));
     }
 
@@ -762,7 +840,8 @@ public class CarUiRecyclerViewTest {
         onView(withId(R.id.car_ui_scrollbar_page_down)).perform(click());
 
         // Check that thumb track maintains minimum height
-        int minThumbViewHeight = 1;
+        int minThumbViewHeight = mActivity.getResources()
+                .getDimensionPixelOffset(R.dimen.car_ui_scrollbar_min_thumb_height);
         View thumbView = mActivity.requireViewById(R.id.car_ui_scrollbar_thumb);
         assertThat(thumbView.getHeight(), is(equalTo(minThumbViewHeight)));
     }
@@ -1002,7 +1081,7 @@ public class CarUiRecyclerViewTest {
                                 public void onScrollStateChanged(@NonNull RecyclerView recyclerView,
                                         int newState) {
                                     super.onScrollStateChanged(recyclerView, newState);
-                                    mIdle = (newState == RecyclerView.SCROLL_STATE_IDLE
+                                    mIdle = (newState == SCROLL_STATE_IDLE
                                             // Treat dragging as idle, or Espresso will
                                             // block itself when swiping.
                                             || newState == RecyclerView.SCROLL_STATE_DRAGGING);
