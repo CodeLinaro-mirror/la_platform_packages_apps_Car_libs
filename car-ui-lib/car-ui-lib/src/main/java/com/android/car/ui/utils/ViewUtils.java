@@ -18,6 +18,7 @@ package com.android.car.ui.utils;
 
 import static android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS;
 
+import static com.android.car.ui.utils.RotaryConstants.ROTARY_CONTAINER;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_HORIZONTALLY_SCROLLABLE;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_VERTICALLY_SCROLLABLE;
 
@@ -50,27 +51,33 @@ public final class ViewUtils {
      */
     public static final int NO_FOCUS = 1;
 
-    /** A regular view is focused. */
-    public static final int REGULAR_FOCUS = 2;
+    /** A scrollable container is focused. */
+    public static final int SCROLLABLE_CONTAINER_FOCUS = 2;
+
+    /**
+     * A regular view is focused. A regular View is a View that is neither a FocusParkingView nor a
+     * scrollable container.
+     */
+    public static final int REGULAR_FOCUS = 3;
 
     /**
      * An implicit default focus view (i.e., the first focusable item in a scrollable container) is
      * focused.
      */
-    public static final int IMPLICIT_DEFAULT_FOCUS = 3;
+    public static final int IMPLICIT_DEFAULT_FOCUS = 4;
 
     /** The {@code app:defaultFocus} view is focused. */
-    public static final int DEFAULT_FOCUS = 4;
+    public static final int DEFAULT_FOCUS = 5;
 
     /** The {@code android:focusedByDefault} view is focused. */
-    public static final int FOCUSED_BY_DEFAULT = 5;
+    public static final int FOCUSED_BY_DEFAULT = 6;
 
     /**
      * Focus level of a view. When adjusting the focus, the view with the highest focus level will
      * be focused.
      */
-    @IntDef(flag = true, value = {NO_FOCUS, REGULAR_FOCUS, IMPLICIT_DEFAULT_FOCUS,
-            DEFAULT_FOCUS, FOCUSED_BY_DEFAULT})
+    @IntDef(flag = true, value = {NO_FOCUS, SCROLLABLE_CONTAINER_FOCUS, REGULAR_FOCUS,
+            IMPLICIT_DEFAULT_FOCUS, DEFAULT_FOCUS, FOCUSED_BY_DEFAULT})
     @Retention(RetentionPolicy.SOURCE)
     public @interface FocusLevel {
     }
@@ -170,14 +177,18 @@ public final class ViewUtils {
         if (currentLevel < IMPLICIT_DEFAULT_FOCUS && focusOnImplicitDefaultFocusView(root)) {
             return true;
         }
-        if (currentLevel < REGULAR_FOCUS) {
-            return focusOnFirstFocus(root);
+        if (currentLevel < REGULAR_FOCUS && focusOnFirstRegularView(root)) {
+            return true;
+        }
+        if (currentLevel < SCROLLABLE_CONTAINER_FOCUS) {
+            return focusOnScrollableContainer(root);
         }
         return false;
     }
 
+    @VisibleForTesting
     @FocusLevel
-    private static int getFocusLevel(@Nullable View view) {
+    static int getFocusLevel(@Nullable View view) {
         if (view == null || view instanceof FocusParkingView || !view.isShown()) {
             return NO_FOCUS;
         }
@@ -190,6 +201,9 @@ public final class ViewUtils {
         if (isImplicitDefaultFocusView(view)) {
             return IMPLICIT_DEFAULT_FOCUS;
         }
+        if (isScrollableContainer(view)) {
+            return SCROLLABLE_CONTAINER_FOCUS;
+        }
         return REGULAR_FOCUS;
     }
 
@@ -201,24 +215,31 @@ public final class ViewUtils {
 
     /**
      * Returns whether the {@code view} is an implicit default focus view, i.e., the first focusable
-     * item in a scrollable container.
+     * item in a rotary container.
      */
     @VisibleForTesting
     static boolean isImplicitDefaultFocusView(@NonNull View view) {
-        ViewGroup scrollableContainer = null;
+        ViewGroup rotaryContainer = null;
         ViewParent parent = view.getParent();
         while (parent != null && parent instanceof ViewGroup) {
             ViewGroup viewGroup = (ViewGroup) parent;
-            if (isScrollableContainer(viewGroup)) {
-                scrollableContainer = viewGroup;
+            if (isRotaryContainer(viewGroup)) {
+                rotaryContainer = viewGroup;
                 break;
             }
             parent = parent.getParent();
         }
-        if (scrollableContainer == null) {
+        if (rotaryContainer == null) {
             return false;
         }
-        return findFirstFocusableDescendant(scrollableContainer) == view;
+        return findFirstFocusableDescendant(rotaryContainer) == view;
+    }
+
+    private static boolean isRotaryContainer(@NonNull View view) {
+        CharSequence contentDescription = view.getContentDescription();
+        return TextUtils.equals(contentDescription, ROTARY_CONTAINER)
+                || TextUtils.equals(contentDescription, ROTARY_VERTICALLY_SCROLLABLE)
+                || TextUtils.equals(contentDescription, ROTARY_HORIZONTALLY_SCROLLABLE);
     }
 
     private static boolean isScrollableContainer(@NonNull View view) {
@@ -261,17 +282,32 @@ public final class ViewUtils {
     }
 
     /**
-     * Tries to focus on the first focusable view in the view tree in depth first order. If failed,
-     * keeps trying other views in depth first order until succeeded.
+     * Tries to focus on the first focusable view in the view tree in depth first order, excluding
+     * the FocusParkingView and scrollable containers. If focusing on the first such view fails,
+     * keeps trying other views in depth first order until succeeds or there are no more such views.
      *
      * @param root the root of the view tree
      * @return whether succeeded
      */
-    private static boolean focusOnFirstFocus(@NonNull View root) {
+    private static boolean focusOnFirstRegularView(@NonNull View root) {
         View focusedView = ViewUtils.depthFirstSearch(root,
-                /* targetPredicate= */ v -> canTakeFocus(v) && requestFocus(v),
+                /* targetPredicate= */
+                v -> !isScrollableContainer(v) && canTakeFocus(v) && requestFocus(v),
                 /* skipPredicate= */ v -> !v.isShown());
         return focusedView != null;
+    }
+
+    /**
+     * Focuses on the first scrollable container in the view tree, if any.
+     *
+     * @param root the root of the view tree
+     * @return whether succeeded
+     */
+    private static boolean focusOnScrollableContainer(@NonNull View root) {
+        View focusedView = ViewUtils.depthFirstSearch(root,
+                /* targetPredicate= */ v -> isScrollableContainer(v) && canTakeFocus(v),
+                /* skipPredicate= */ v -> !v.isShown());
+        return requestFocus(focusedView);
     }
 
     /**
@@ -316,16 +352,16 @@ public final class ViewUtils {
 
     /**
      * Searches the {@code view} and its descendants in depth first order, and returns the first
-     * implicit default focus view, i.e., the first focusable item in the first scrollable
-     * container. Returns null if not found.
+     * implicit default focus view, i.e., the first focusable item in the first rotary container.
+     * Returns null if not found.
      */
     @VisibleForTesting
     @Nullable
     static View findImplicitDefaultFocusView(@NonNull View view) {
-        View scrollableContainer = findScrollableContainer(view);
-        return scrollableContainer == null
+        View rotaryContainer = findRotaryContainer(view);
+        return rotaryContainer == null
                 ? null
-                : findFirstFocusableDescendant(scrollableContainer);
+                : findFirstFocusableDescendant(rotaryContainer);
     }
 
     /**
@@ -342,12 +378,12 @@ public final class ViewUtils {
 
     /**
      * Searches the {@code view} and its descendants in depth first order, and returns the first
-     * scrollable container shown on the screen. Returns null if not found.
+     * rotary container shown on the screen. Returns null if not found.
      */
     @Nullable
-    private static View findScrollableContainer(@NonNull View view) {
+    private static View findRotaryContainer(@NonNull View view) {
         return depthFirstSearch(view,
-                /* targetPredicate= */ v -> isScrollableContainer(v),
+                /* targetPredicate= */ v -> isRotaryContainer(v),
                 /* skipPredicate= */ v -> !v.isShown());
     }
 
