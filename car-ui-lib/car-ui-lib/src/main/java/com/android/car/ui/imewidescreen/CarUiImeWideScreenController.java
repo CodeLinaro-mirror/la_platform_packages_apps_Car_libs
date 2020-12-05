@@ -19,7 +19,9 @@ package com.android.car.ui.imewidescreen;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.inputmethodservice.ExtractEditText;
 import android.inputmethodservice.InputMethodService;
@@ -50,7 +52,6 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.car.ui.R;
 import com.android.car.ui.recyclerview.CarUiContentListItem;
-import com.android.car.ui.recyclerview.CarUiListItem;
 import com.android.car.ui.recyclerview.CarUiListItemAdapter;
 import com.android.car.ui.utils.CarUiUtils;
 
@@ -130,7 +131,7 @@ public class CarUiImeWideScreenController {
 
     // Key used to provide list of unique id for each item. This same id will be sent back to
     // the application when the item is clicked. Value format is ArrayList<String>
-    public static final String SEARCH_RESULT_ITEM_ID = "search_result_item_id";
+    public static final String SEARCH_RESULT_ITEM_ID_LIST = "search_result_item_id_list";
     // Key used to provide the list of titles for each search item. Value format is
     // ArrayList<String>
     public static final String SEARCH_RESULT_TITLE_LIST = "search_result_title_list";
@@ -138,17 +139,29 @@ public class CarUiImeWideScreenController {
     // ArrayList<String>
     public static final String SEARCH_RESULT_SUB_TITLE_LIST = "search_result_sub_title_list";
     // Key used to provide the list of resource id for each primary image in search item.
-    // ArrayList<Integer>
-    public static final String SEARCH_RESULT_PRIMARY_IMAGE_RES_ID_LIST =
-            "search_result_image_list";
+    // ArrayList<Integer>. If bitmap and res id both are provided than bitmap will take
+    // precedence over res id.
+    public static final String SEARCH_RESULT_ICON_RES_ID_LIST =
+            "search_result_icon_res_id_list";
+    // Key used to provide the list of bitmap for each primary image in search item.
+    // ArrayList<Integer>. If bitmap and res id both are provided than bitmap will take
+    // precedence over res id.
+    public static final String SEARCH_RESULT_ICON_BITMAP_LIST =
+            "search_result_icon_bitmap_list";
+    // Key used to provide the list of bitmap for each secondary image in search item.
+    // ArrayList<Integer>. If bitmap and res id both are provided than bitmap will take
+    // precedence over res id.
+    public static final String SEARCH_RESULT_SUPPLEMENTAL_ICON_BITMAP_LIST =
+            "search_result_supplemental_icon_bitmap_list";
     // Key used to provide the list of id for each secondary image in search item.
-    // ArrayList<String>
-    public static final String SEARCH_RESULT_SECONDARY_IMAGE_ID =
-            "search_result_secondary_image_id";
+    // ArrayList<String>. If bitmap and res id both are provided than bitmap will take
+    // precedence over res id.
+    public static final String SEARCH_RESULT_SUPPLEMENTAL_ICON_ID_LIST =
+            "search_result_supplemental_icon_id_list";
     // Key used to provide the list of resource id for each secondary image in search item.
     // ArrayList<Integer>
-    public static final String SEARCH_RESULT_SECONDARY_IMAGE_RES_ID_LIST =
-            "search_result_image_list";
+    public static final String SEARCH_RESULT_SUPPLEMENTAL_ICON_RES_ID_LIST =
+            "search_result_supplemental_icon_res_id_list";
     // key used to provide the surface package information by the application to the IME. IME
     // will send the surface info each time its being displayed.
     public static final String CONTENT_AREA_SURFACE_PACKAGE = "content_area_surface_package";
@@ -171,7 +184,7 @@ public class CarUiImeWideScreenController {
     private boolean mImeRendersAllContent = true;
     private boolean mAllowAppToHideContentArea;
     @Nullable
-    private ArrayList<CarUiListItem> mAutomotiveSearchItems;
+    private ArrayList<CarUiContentListItem> mAutomotiveSearchItems;
     @NonNull
     private TextView mWideScreenDescriptionTitle;
     @NonNull
@@ -385,31 +398,35 @@ public class CarUiImeWideScreenController {
     }
 
     private void loadSearchItems(Bundle data) {
-        ArrayList<String> itemIdList = data.getStringArrayList(SEARCH_RESULT_ITEM_ID);
+        ArrayList<String> itemIdList = data.getStringArrayList(SEARCH_RESULT_ITEM_ID_LIST);
         ArrayList<String> titleList = data.getStringArrayList(SEARCH_RESULT_TITLE_LIST);
         ArrayList<String> subTitleList = data.getStringArrayList(SEARCH_RESULT_SUB_TITLE_LIST);
+        ArrayList<Bitmap> bitmapList = data.getParcelableArrayList(
+                SEARCH_RESULT_ICON_BITMAP_LIST);
         ArrayList<Integer> primaryImageResIdList =
-                data.getIntegerArrayList(SEARCH_RESULT_PRIMARY_IMAGE_RES_ID_LIST);
+                data.getIntegerArrayList(SEARCH_RESULT_ICON_RES_ID_LIST);
+        ArrayList<Bitmap> secondaryBitmapList = data.getParcelableArrayList(
+                SEARCH_RESULT_SUPPLEMENTAL_ICON_BITMAP_LIST);
         ArrayList<String> secondaryImageIdList =
-                data.getStringArrayList(SEARCH_RESULT_SECONDARY_IMAGE_ID);
+                data.getStringArrayList(SEARCH_RESULT_SUPPLEMENTAL_ICON_ID_LIST);
         ArrayList<Integer> secondaryImageResIdList =
-                data.getIntegerArrayList(SEARCH_RESULT_SECONDARY_IMAGE_RES_ID_LIST);
+                data.getIntegerArrayList(SEARCH_RESULT_SUPPLEMENTAL_ICON_RES_ID_LIST);
         if (itemIdList == null) {
             return;
         }
         mAutomotiveSearchItems = new ArrayList<>();
         for (int i = 0; i < itemIdList.size(); i++) {
             int index = i;
-            CarUiImeSearchListItem searchItem;
+            CarUiContentListItem searchItem;
             if (secondaryImageIdList == null) {
-                searchItem = new CarUiImeSearchListItem(CarUiContentListItem.Action.NONE);
+                searchItem = new CarUiContentListItem(CarUiContentListItem.Action.NONE);
             } else {
-                searchItem = new CarUiImeSearchListItem(CarUiContentListItem.Action.ICON);
+                searchItem = new CarUiContentListItem(CarUiContentListItem.Action.ICON);
             }
 
             searchItem.setOnItemClickedListener(v -> {
                 Bundle bundle = new Bundle();
-                bundle.putString(SEARCH_RESULT_ITEM_ID, itemIdList.get(index));
+                bundle.putString(SEARCH_RESULT_ITEM_ID_LIST, itemIdList.get(index));
                 mInputConnection.performPrivateCommand(WIDE_SCREEN_ACTION, bundle);
             });
 
@@ -423,14 +440,22 @@ public class CarUiImeWideScreenController {
 
             if (primaryImageResIdList != null) {
                 searchItem.setPrimaryIconType(CarUiContentListItem.IconType.CONTENT);
-                searchItem.setIcon(loadDrawableFromPackage(primaryImageResIdList.get(i)));
+                if (bitmapList != null && bitmapList.get(i) != null) {
+                    searchItem.setIcon(
+                            new BitmapDrawable(mContext.getResources(), bitmapList.get(i)));
+                } else {
+                    searchItem.setIcon(loadDrawableFromPackage(primaryImageResIdList.get(i)));
+                }
             }
 
-            if (secondaryImageResIdList != null && secondaryImageIdList != null) {
+            if (secondaryBitmapList != null && secondaryBitmapList.get(i) != null) {
+                searchItem.setSupplementalIcon(
+                        new BitmapDrawable(mContext.getResources(), secondaryBitmapList.get(i)));
+            } else if (secondaryImageResIdList != null && secondaryImageIdList != null) {
                 searchItem.setSupplementalIcon(
                         loadDrawableFromPackage(secondaryImageResIdList.get(i)), v -> {
                             Bundle bundle = new Bundle();
-                            bundle.putString(SEARCH_RESULT_SECONDARY_IMAGE_ID,
+                            bundle.putString(SEARCH_RESULT_SUPPLEMENTAL_ICON_ID_LIST,
                                     secondaryImageIdList.get(index));
                             mInputConnection.performPrivateCommand(WIDE_SCREEN_ACTION, bundle);
                         });
