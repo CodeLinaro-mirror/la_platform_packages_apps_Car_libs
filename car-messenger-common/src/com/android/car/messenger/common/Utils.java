@@ -285,7 +285,7 @@ public class Utils {
     /** Returns whether the BluetoothMapClient intent represents a group conversation. **/
     public static boolean isGroupConversation(Intent intent) {
         return (intent.getStringArrayExtra(Intent.EXTRA_CC) != null
-                && intent.getStringArrayExtra(Intent.EXTRA_CC).length > 0);
+                && intent.getStringArrayExtra(Intent.EXTRA_CC).length > 1);
     }
 
     /**
@@ -321,11 +321,14 @@ public class Utils {
     /** Returns the list of recipient uris for a BluetoothMapClient intent. **/
     public static List<String> getInclusiveRecipientsUrisList(Intent intent) {
         List<String> ccUris = new ArrayList<>();
-        ccUris.add(getSenderUri(intent));
+        String uri = getSenderUri(intent);
         if (isGroupConversation(intent)) {
             ccUris.addAll(Arrays.asList(intent.getStringArrayExtra(Intent.EXTRA_CC)));
-            Collections.sort(ccUris);
         }
+        if (!ccUris.contains(uri)) {
+            ccUris.add(uri);
+        }
+
         return ccUris;
     }
 
@@ -335,6 +338,7 @@ public class Utils {
     @Nullable
     public static String getPhoneNumberFromMapClient(@Nullable String senderContactUri) {
         if (senderContactUri == null || !senderContactUri.matches(MAP_CLIENT_URI_REGEX)) {
+            logw(TAG, " contactUri is malformed! " + senderContactUri);
             return null;
         }
 
@@ -434,7 +438,10 @@ public class Utils {
                                 null);
                         return util.isValidNumber(phoneNumber);
                     } catch (NumberParseException e) {
-                        return false;
+                        // Phone numbers without country codes should still be classified as
+                        // phone numbers.
+                        return e.getErrorType().equals(
+                                NumberParseException.ErrorType.INVALID_COUNTRY_CODE);
                     }
                 }
 
@@ -456,4 +463,5 @@ public class Utils {
                     }
                 }
             };
+
 }

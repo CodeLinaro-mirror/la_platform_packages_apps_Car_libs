@@ -23,17 +23,37 @@ android_library {
         enabled: false,
     },
 
-    libs: ["android.car"],
+    sdk_version: "system_current",
+    min_sdk_version: "28",
+
+    libs: ["android.car-system-stubs",],
 
     resource_dirs: ["res"],
 
     static_libs: [
-        "android.car.userlib",
-        "androidx.legacy_legacy-support-v4",
         "car-apps-common",
         "car-messenger-protos",
         "car-telephony-common",
         "connected-device-protos",
         "libphonenumber",
+    ],
+}
+// Car Messaging Models, Unbundled
+android_library {
+    name: "car-messaging-models",
+
+    srcs: [
+      "src/com/android/car/messenger/common/Conversation.java",
+    ],
+
+    optimize: {
+        enabled: false,
+    },
+
+    sdk_version: "current",
+
+    static_libs: [
+        "androidx.legacy_legacy-support-v4",
+        "androidx.annotation_annotation",
     ],
 }
