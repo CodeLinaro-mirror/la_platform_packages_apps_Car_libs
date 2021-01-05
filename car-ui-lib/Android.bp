@@ -1,4 +1,3 @@
-
 // Copyright (C) 2019 The Android Open Source Project
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,10 +14,13 @@
 
 android_library {
     name: "car-ui-lib",
-    sdk_version: "system_current",
+
+    sdk_version: "current",
     min_sdk_version: "28",
+    target_sdk_version: "30",
+
+    manifest: "car-ui-lib/src/main/AndroidManifest.xml",
     srcs: ["car-ui-lib/src/main/java/**/*.java"],
-    manifest: "car-ui-lib/AndroidManifest.xml",
     resource_dirs: ["car-ui-lib/src/main/res"],
     optimize: {
         proguard_flags_files: [
@@ -44,11 +46,14 @@ android_library {
 // User this if your project includes overlayable.xml
 android_library {
     name: "car-ui-lib-overlayable",
-    sdk_version: "system_current",
+
+    sdk_version: "current",
     min_sdk_version: "28",
-    manifest: "car-ui-lib/AndroidManifest.xml",
+    target_sdk_version: "30",
+
+    manifest: "car-ui-lib/src/main/AndroidManifest.xml",
     resource_dirs: [
-        "car-ui-lib/src/main/res-overlayable"
+        "car-ui-lib/src/main/res-overlayable",
     ],
     static_libs: [
         "car-ui-lib",
@@ -57,31 +62,18 @@ android_library {
     // But it's not in explicitly added to the build rule,
     // Because it's hardcoded in apex.go file under Soong.
     apex_available: [
-        "com.android.permission"
+        "com.android.permission",
     ],
-}
-
-android_app {
-    name: "car-ui-lib-sharedlibrary",
-    srcs: ["sharedlibrary/src/main/java/**/*.java"],
-    manifest: "sharedlibrary/AndroidManifest.xml",
-    resource_dirs: ["sharedlibrary/src/main/res"],
-    static_libs: ["car-ui-lib-oem-apis"],
-    visibility: [
-        "//visibility:private",
-    ],
-    platform_apis: true,
-    aaptflags: ["--shared-lib"],
-    optimize: {
-        enabled: false,
-    },
 }
 
 android_library {
     name: "car-ui-lib-testing-support",
-    sdk_version: "system_current",
+
+    sdk_version: "current",
     min_sdk_version: "28",
-    manifest: "car-ui-lib/AndroidManifest.xml",
+    target_sdk_version: "30",
+
+    manifest: "car-ui-lib/src/main/AndroidManifest.xml",
     srcs: [
         "tests/baselayouttests/src/**/*.java",
     ],
@@ -101,7 +93,7 @@ android_test {
     libs: [
         "android.test.runner",
         "android.test.base",
-        "android.car"
+        "android.car-stubs",
     ],
     manifest: "car-ui-lib/src/androidTest/AndroidManifest.xml",
     resource_dirs: ["car-ui-lib/src/androidTest/res"],
@@ -129,32 +121,29 @@ android_test {
 
 android_app {
     name: "PaintBooth",
+
+    manifest: "paintbooth/src/main/AndroidManifest.xml",
     srcs: [
-    	"paintbooth/src/**/*.java",
-    	"paintbooth/src/**/*.kt",
+        "paintbooth/src/**/*.java",
+        "paintbooth/src/**/*.kt",
     ],
+    resource_dirs: [
+        "paintbooth/src/main/res",
+        "paintbooth/src/main/res-public",
+    ],
+
     required: ["allowed_privapp_com.android.car.ui.paintbooth"],
-    manifest: "paintbooth/AndroidManifest.xml",
-    resource_dirs: ["paintbooth/src/main/res", "paintbooth/src/main/res-public"],
+
+    libs: ["android.car-stubs"],
+    static_libs: [
+        "car-ui-lib",
+        "guava",
+        "gson-prebuilt-jar",
+    ],
+
     platform_apis: true,
     certificate: "platform",
     privileged: true,
-    static_libs: [
-        "car-ui-lib",
-        "android.car.userlib",
-	"guava",
-	"gson-prebuilt-jar",
-    ],
-    optimize: {
-        enabled: false,
-    },
-    dex_preopt: {
-        enabled: false,
-    },
-    product_variables: {
-        pdk: {
-            enabled: false,
-        },
-    },
+
     export_package_resources: true,
 }
