@@ -21,6 +21,7 @@ import android.graphics.drawable.Drawable;
 import java.util.function.Consumer;
 
 /** The OEM interface of a MenuItem, which is a button in the toolbar */
+@SuppressWarnings("AndroidJdkLibsChecker")
 public interface MenuItemOEMV1 {
 
     /** Sets a listener that will be called when any property of the MenuItem changes */
@@ -100,6 +101,9 @@ public interface MenuItemOEMV1 {
 
     /** Gets the current Icon */
     Drawable getIcon();
+
+    /** Returns if this MenuItem is a primary one, which should be visually different */
+    boolean isPrimary();
 
     /** Returns if this is the search MenuItem, which has special behavior when searching */
     boolean isSearch();

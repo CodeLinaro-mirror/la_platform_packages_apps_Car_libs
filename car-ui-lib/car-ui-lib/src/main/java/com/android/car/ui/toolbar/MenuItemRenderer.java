@@ -32,9 +32,9 @@ import android.widget.ImageView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import androidx.annotation.LayoutRes;
 import androidx.annotation.XmlRes;
 import androidx.asynclayoutinflater.view.AsyncLayoutInflater;
-import androidx.core.util.Consumer;
 
 import com.android.car.ui.R;
 import com.android.car.ui.utils.CarUiUtils;
@@ -48,7 +48,9 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
+@SuppressWarnings("AndroidJdkLibsChecker")
 class MenuItemRenderer implements MenuItem.Listener {
 
     private static final int[] RESTRICTED_STATE = new int[] {R.attr.state_ux_restricted};
@@ -98,7 +100,10 @@ class MenuItemRenderer implements MenuItem.Listener {
 
     void createView(Consumer<View> callback) {
         AsyncLayoutInflater inflater = new AsyncLayoutInflater(mParentView.getContext());
-        inflater.inflate(R.layout.car_ui_toolbar_menu_item, mParentView, (View view, int resid,
+        @LayoutRes int layout = mMenuItem.isPrimary()
+                ? R.layout.car_ui_toolbar_menu_item_primary
+                : R.layout.car_ui_toolbar_menu_item;
+        inflater.inflate(layout, mParentView, (View view, int resid,
                 ViewGroup parent) -> {
             mView = view;
 
@@ -149,6 +154,8 @@ class MenuItemRenderer implements MenuItem.Listener {
             mSwitch.setChecked(mMenuItem.isChecked());
             mSwitch.setVisibility(View.VISIBLE);
             if (mIsRotaryEnabledLayout) {
+                textContainerVisibility = View.VISIBLE;
+            } else {
                 iconContainerVisibility = View.VISIBLE;
             }
         } else if (hasText && hasIcon && textAndIcon) {
