@@ -22,6 +22,7 @@ import android.graphics.drawable.Drawable;
 import android.util.Log;
 import android.view.View;
 
+import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -68,10 +69,12 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     private final Set<OnSearchCompletedListener> mOnSearchCompletedListeners = new HashSet<>();
     private final ProgressBarControllerAdapterV1 mProgressBar;
 
-    public ToolbarControllerAdapterV1(@NonNull ToolbarControllerOEMV1 oemToolbar) {
+    public ToolbarControllerAdapterV1(
+            @NonNull Context context,
+            @NonNull ToolbarControllerOEMV1 oemToolbar) {
         mOemToolbar = oemToolbar;
         mProgressBar = new ProgressBarControllerAdapterV1(mOemToolbar.getProgressBar());
-        mContext = oemToolbar.getContext();
+        mContext = context;
 
         Activity activity = CarUiUtils.getActivity(mContext);
 
@@ -193,8 +196,12 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     }
 
     @Override
-    public void setLogo(int resId) {
-        setLogo(mContext.getDrawable(resId));
+    public void setLogo(@IdRes int resId) {
+        if (resId == 0) {
+            setLogo(null);
+        } else {
+            setLogo(mContext.getDrawable(resId));
+        }
     }
 
     @Override
