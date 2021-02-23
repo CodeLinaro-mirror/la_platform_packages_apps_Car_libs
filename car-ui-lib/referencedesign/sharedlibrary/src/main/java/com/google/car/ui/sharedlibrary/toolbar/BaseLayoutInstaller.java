@@ -33,6 +33,7 @@ import java.util.function.Consumer;
  * A helper class for implementing installBaseLayoutAround from
  * {@link com.android.car.ui.sharedlibrary.oemapis.SharedLibraryFactoryOEMV1}
  */
+@SuppressWarnings("AndroidJdkLibsChecker")
 public class BaseLayoutInstaller {
     /**
      * Implementation of installBaseLayoutAround from
@@ -63,7 +64,8 @@ public class BaseLayoutInstaller {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        ToolbarControllerOEMV1 toolbarController = new ToolbarControllerImpl(baseLayout);
+        ToolbarControllerOEMV1 toolbarController = new ToolbarControllerImpl(
+                baseLayout, sharedLibraryContext);
 
         InsetsUpdater updater = new InsetsUpdater(baseLayout, contentView);
         updater.replaceInsetsChangedListenerWith(insetsChangedListener);

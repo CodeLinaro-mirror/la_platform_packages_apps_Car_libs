@@ -16,6 +16,8 @@
 
 package com.android.car.ui.toolbar;
 
+import static com.android.car.ui.utils.CarUiUtils.charSequenceToString;
+
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 
@@ -30,27 +32,17 @@ class TabAdapterV1 implements TabOEMV1 {
     private final Runnable mOnClickListener;
     private final Tab mClientTab;
     private Drawable mIcon;
-    private CharSequence mText;
+    private String mText;
     private Consumer<TabOEMV1> mUpdateListener;
 
     TabAdapterV1(Context context, Tab clientTab, Runnable onClickListener) {
         ImageViewListener imageView = new ImageViewListener(context);
-        imageView.setImageDrawableListener(drawable -> {
-            mIcon = drawable;
-            if (mUpdateListener != null) {
-                mUpdateListener.accept(this);
-            }
-        });
-        clientTab.bindIcon(imageView);
+        imageView.setImageDrawableListener(this::setIcon);
+        clientTab.bindIconPublic(imageView);
 
         TextViewListener textView = new TextViewListener(context);
-        textView.setTextListener(text -> {
-            mText = text;
-            if (mUpdateListener != null) {
-                mUpdateListener.accept(this);
-            }
-        });
-        clientTab.bindText(textView);
+        textView.setTextListener(this::setTitle);
+        clientTab.bindTextPublic(textView);
 
         mOnClickListener = onClickListener;
         mClientTab = clientTab;
@@ -66,13 +58,27 @@ class TabAdapterV1 implements TabOEMV1 {
     }
 
     @Override
-    public CharSequence getTitle() {
+    public String getTitle() {
         return mText;
+    }
+
+    public void setTitle(CharSequence title) {
+        mText = charSequenceToString(title);
+        if (mUpdateListener != null) {
+            mUpdateListener.accept(this);
+        }
     }
 
     @Override
     public Drawable getIcon() {
         return mIcon;
+    }
+
+    public void setIcon(Drawable icon) {
+        mIcon = icon;
+        if (mUpdateListener != null) {
+            mUpdateListener.accept(this);
+        }
     }
 
     @Override

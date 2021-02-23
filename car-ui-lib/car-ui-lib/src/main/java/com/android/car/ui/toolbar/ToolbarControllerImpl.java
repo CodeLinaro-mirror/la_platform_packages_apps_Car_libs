@@ -52,7 +52,6 @@ import com.android.car.ui.recyclerview.CarUiListItemAdapter;
 import com.android.car.ui.utils.CarUiUtils;
 import com.android.car.ui.utils.CarUxRestrictionsUtil;
 
-import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -78,7 +77,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
     private ViewGroup mNavIconContainer;
     private ViewGroup mTitleContainer;
     private TextView mTitle;
-    private CharSequence mTitleText;
+    private CharSequence mTitleText = "";
     private TextView mSubtitle;
     private CharSequence mSubtitleText;
     private ImageView mTitleLogo;
@@ -229,8 +228,8 @@ public final class ToolbarControllerImpl implements ToolbarController {
     @Override
     public void setTitle(@StringRes int title) {
         String titleText = getContext().getString(title);
-        asyncSetText(mTitle, titleText, Runnable::run);
-        mTitleText = titleText;
+        mTitleText = titleText == null ? "" : titleText;
+        asyncSetText(mTitle, mTitleText, Runnable::run);
         setState(getState());
     }
 
@@ -241,31 +240,32 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     @Override
     public void setTitle(CharSequence title) {
-        asyncSetText(mTitle, title, Runnable::run);
-        mTitleText = title;
+        mTitleText = title == null ? "" : title;
+        asyncSetText(mTitle, mTitleText, Runnable::run);
         setState(getState());
     }
 
-    private void asyncSetText(TextView textView, CharSequence title, Executor bgExecutor) {
+    private void asyncSetText(TextView textView, @NonNull CharSequence title, Executor bgExecutor) {
         // construct precompute related parameters using the TextView that we will set the text on.
         PrecomputedText.Params params = textView.getTextMetricsParams();
-        Reference textViewRef = new WeakReference<>(textView);
-        if (title == null) {
-            title = "";
-        }
-        CharSequence finalTitle = title;
+        WeakReference<TextView> textViewRef = new WeakReference<>(textView);
         bgExecutor.execute(() -> {
             // background thread
             TextView tv = (TextView) textViewRef.get();
             if (tv == null) {
                 return;
             }
-            PrecomputedText precomputedText = PrecomputedText.create(finalTitle, params);
+            PrecomputedText precomputedText = PrecomputedText.create(title, params);
             tv.post(() -> {
                 // UI thread
                 TextView tvUi = (TextView) textViewRef.get();
                 if (tvUi == null) return;
-                tvUi.setText(precomputedText);
+                try {
+                    tvUi.setTextMetricsParams(precomputedText.getParams());
+                    tvUi.setText(precomputedText);
+                } catch (IllegalArgumentException e) {
+                    tvUi.setText(title);
+                }
             });
         });
     }

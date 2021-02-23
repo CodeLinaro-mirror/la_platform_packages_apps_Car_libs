@@ -28,7 +28,7 @@ import com.google.car.ui.sharedlibrary.SharedLibraryFactoryImpl;
 public class SharedLibraryVersionProviderImpl implements SharedLibraryVersionProviderOEMV1 {
 
     @Override
-    public Object getSharedLibraryFactory(int maxVersion, Context context) {
+    public Object getSharedLibraryFactory(int maxVersion, Context context, String packageName) {
         return new SharedLibraryFactoryImpl(context);
     }
 }
