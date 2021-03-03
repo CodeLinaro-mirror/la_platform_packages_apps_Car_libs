@@ -364,6 +364,13 @@ public final class CarUiRecyclerView extends RecyclerView {
     }
 
     /**
+     * Return's the container which contains the scrollbar and this RecyclerView.
+     */
+    public View getContainer() {
+        return mContainer;
+    }
+
+    /**
      * Sets the number of columns in which grid needs to be divided.
      */
     public void setNumOfColumns(int numberOfColumns) {
