@@ -44,6 +44,7 @@ CAR_UI_RRO_TARGETS := \
     com.google.android.apps.automotive.inputmethod.dev \
     com.google.android.apps.automotive.templates.host \
     com.google.android.embedded.projection \
+    com.google.android.carui.ats \
     com.google.android.gms \
     com.google.android.gsf \
     com.google.android.packageinstaller \
