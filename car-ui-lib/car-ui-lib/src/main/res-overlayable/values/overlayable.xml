@@ -122,6 +122,8 @@ limitations under the License.-->
       <item type="color" name="car_ui_toolbar_tab_item_selector"/>
       <item type="color" name="car_ui_toolbar_tab_selected_color"/>
       <item type="color" name="car_ui_toolbar_tab_unselected_color"/>
+      <item type="dimen" name="car_ui_app_styled_dialog_height"/>
+      <item type="dimen" name="car_ui_app_styled_dialog_width"/>
       <item type="dimen" name="car_ui_body1_size"/>
       <item type="dimen" name="car_ui_body2_size"/>
       <item type="dimen" name="car_ui_body3_size"/>
@@ -270,6 +272,7 @@ limitations under the License.-->
       <item type="dimen" name="car_ui_touch_target_width"/>
       <item type="dimen" name="wrap_content"/>
       <item type="drawable" name="car_ui_activity_background"/>
+      <item type="drawable" name="car_ui_app_styled_view_background"/>
       <item type="drawable" name="car_ui_divider"/>
       <item type="drawable" name="car_ui_focus_area_background_highlight"/>
       <item type="drawable" name="car_ui_focus_area_foreground_highlight"/>
@@ -317,6 +320,9 @@ limitations under the License.-->
       <item type="id" name="car_ui_alert_icon"/>
       <item type="id" name="car_ui_alert_subtitle"/>
       <item type="id" name="car_ui_alert_title"/>
+      <item type="id" name="car_ui_app_styled_content"/>
+      <item type="id" name="car_ui_app_styled_item"/>
+      <item type="id" name="car_ui_app_styled_view_icon_close"/>
       <item type="id" name="car_ui_base_layout_content_container"/>
       <item type="id" name="car_ui_closeKeyboard"/>
       <item type="id" name="car_ui_component_reference"/>
@@ -348,7 +354,6 @@ limitations under the License.-->
       <item type="id" name="car_ui_list_item_touch_interceptor"/>
       <item type="id" name="car_ui_list_limiting_message"/>
       <item type="id" name="car_ui_preference_container_without_widget"/>
-      <item type="id" name="car_ui_preference_fragment_container"/>
       <item type="id" name="car_ui_recycler_view"/>
       <item type="id" name="car_ui_scroll_bar"/>
       <item type="id" name="car_ui_scrollbar_page_down"/>
@@ -412,7 +417,6 @@ limitations under the License.-->
       <item type="id" name="spinner"/>
       <item type="id" name="textbox"/>
       <item type="id" name="title_template"/>
-      <item type="id" name="toolbar"/>
       <item type="integer" name="car_ui_default_max_string_length"/>
       <item type="integer" name="car_ui_focus_area_history_cache_type"/>
       <item type="integer" name="car_ui_focus_area_history_expiration_period_ms"/>
@@ -423,6 +427,8 @@ limitations under the License.-->
       <item type="layout" name="car_ui_alert_dialog_edit_text"/>
       <item type="layout" name="car_ui_alert_dialog_list"/>
       <item type="layout" name="car_ui_alert_dialog_title_with_subtitle"/>
+      <item type="layout" name="car_ui_app_styled_view"/>
+      <item type="layout" name="car_ui_app_styled_view_item"/>
       <item type="layout" name="car_ui_base_layout"/>
       <item type="layout" name="car_ui_base_layout_toolbar"/>
       <item type="layout" name="car_ui_base_layout_toolbar_legacy"/>
@@ -431,14 +437,12 @@ limitations under the License.-->
       <item type="layout" name="car_ui_list_item"/>
       <item type="layout" name="car_ui_list_limiting_message"/>
       <item type="layout" name="car_ui_list_preference"/>
-      <item type="layout" name="car_ui_list_preference_with_toolbar"/>
       <item type="layout" name="car_ui_preference"/>
       <item type="layout" name="car_ui_preference_category"/>
       <item type="layout" name="car_ui_preference_chevron"/>
       <item type="layout" name="car_ui_preference_dialog_edittext"/>
       <item type="layout" name="car_ui_preference_dropdown"/>
       <item type="layout" name="car_ui_preference_fragment"/>
-      <item type="layout" name="car_ui_preference_fragment_with_toolbar"/>
       <item type="layout" name="car_ui_preference_two_action_icon"/>
       <item type="layout" name="car_ui_preference_two_action_switch"/>
       <item type="layout" name="car_ui_preference_two_action_text"/>
@@ -482,7 +486,6 @@ limitations under the License.-->
       <item type="string" name="car_ui_toolbar_menu_item_settings_title"/>
       <item type="string" name="car_ui_toolbar_nav_icon_content_description"/>
       <item type="style" name="CarUiPreferenceTheme"/>
-      <item type="style" name="CarUiPreferenceTheme.WithToolbar"/>
       <item type="style" name="Preference.CarUi"/>
       <item type="style" name="Preference.CarUi.Category"/>
       <item type="style" name="Preference.CarUi.CheckBoxPreference"/>
@@ -502,7 +505,6 @@ limitations under the License.-->
       <item type="style" name="Preference.CarUi.SeekBarPreference"/>
       <item type="style" name="Preference.CarUi.SwitchPreference"/>
       <item type="style" name="PreferenceFragment.CarUi"/>
-      <item type="style" name="PreferenceFragment.CarUi.WithToolbar"/>
       <item type="style" name="PreferenceFragmentList.CarUi"/>
       <item type="style" name="TextAppearance.CarUi"/>
       <item type="style" name="TextAppearance.CarUi.AlertDialog.Subtitle"/>
