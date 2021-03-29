@@ -57,8 +57,6 @@
   <public type="color" name="car_ui_toolbar_tab_item_selector"/>
   <public type="color" name="car_ui_toolbar_tab_selected_color"/>
   <public type="color" name="car_ui_toolbar_tab_unselected_color"/>
-  <public type="dimen" name="car_ui_app_styled_dialog_height"/>
-  <public type="dimen" name="car_ui_app_styled_dialog_width"/>
   <public type="dimen" name="car_ui_body1_size"/>
   <public type="dimen" name="car_ui_body2_size"/>
   <public type="dimen" name="car_ui_body3_size"/>
@@ -207,7 +205,6 @@
   <public type="dimen" name="car_ui_touch_target_width"/>
   <public type="dimen" name="wrap_content"/>
   <public type="drawable" name="car_ui_activity_background"/>
-  <public type="drawable" name="car_ui_app_styled_view_background"/>
   <public type="drawable" name="car_ui_divider"/>
   <public type="drawable" name="car_ui_focus_area_background_highlight"/>
   <public type="drawable" name="car_ui_focus_area_foreground_highlight"/>
@@ -239,7 +236,6 @@
   <public type="drawable" name="car_ui_preference_icon_chevron"/>
   <public type="drawable" name="car_ui_preference_icon_chevron_disabled"/>
   <public type="drawable" name="car_ui_preference_icon_chevron_enabled"/>
-  <public type="drawable" name="car_ui_recycler_view_ime_wide_screen_thumb"/>
   <public type="drawable" name="car_ui_recyclerview_button_ripple_background"/>
   <public type="drawable" name="car_ui_recyclerview_divider"/>
   <public type="drawable" name="car_ui_recyclerview_ic_down"/>
@@ -255,9 +251,6 @@
   <public type="id" name="car_ui_alert_icon"/>
   <public type="id" name="car_ui_alert_subtitle"/>
   <public type="id" name="car_ui_alert_title"/>
-  <public type="id" name="car_ui_app_styled_content"/>
-  <public type="id" name="car_ui_app_styled_item"/>
-  <public type="id" name="car_ui_app_styled_view_icon_close"/>
   <public type="id" name="car_ui_base_layout_content_container"/>
   <public type="id" name="car_ui_closeKeyboard"/>
   <public type="id" name="car_ui_component_reference"/>
@@ -290,6 +283,7 @@
   <public type="id" name="car_ui_list_limiting_message"/>
   <public type="id" name="car_ui_preference_container_without_widget"/>
   <public type="id" name="car_ui_recycler_view"/>
+  <public type="id" name="car_ui_recycler_view_container"/>
   <public type="id" name="car_ui_scroll_bar"/>
   <public type="id" name="car_ui_scrollbar_page_down"/>
   <public type="id" name="car_ui_scrollbar_page_up"/>
@@ -362,14 +356,13 @@
   <public type="layout" name="car_ui_alert_dialog_edit_text"/>
   <public type="layout" name="car_ui_alert_dialog_list"/>
   <public type="layout" name="car_ui_alert_dialog_title_with_subtitle"/>
-  <public type="layout" name="car_ui_app_styled_view"/>
-  <public type="layout" name="car_ui_app_styled_view_item"/>
   <public type="layout" name="car_ui_base_layout"/>
   <public type="layout" name="car_ui_base_layout_toolbar"/>
   <public type="layout" name="car_ui_base_layout_toolbar_legacy"/>
   <public type="layout" name="car_ui_header_list_item"/>
   <public type="layout" name="car_ui_ims_wide_screen_input_view"/>
   <public type="layout" name="car_ui_list_item"/>
+  <public type="layout" name="car_ui_list_item_compact"/>
   <public type="layout" name="car_ui_list_limiting_message"/>
   <public type="layout" name="car_ui_list_preference"/>
   <public type="layout" name="car_ui_preference"/>
@@ -388,6 +381,7 @@
   <public type="layout" name="car_ui_radio_button_preference_widget"/>
   <public type="layout" name="car_ui_recycler_view"/>
   <public type="layout" name="car_ui_recycler_view_item"/>
+  <public type="layout" name="car_ui_recycler_view_no_gutter"/>
   <public type="layout" name="car_ui_recyclerview_scrollbar"/>
   <public type="layout" name="car_ui_seekbar_dialog"/>
   <public type="layout" name="car_ui_toolbar"/>

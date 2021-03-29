@@ -22,11 +22,13 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.android.car.ui.appstyledview.AppStyledViewController;
 import com.android.car.ui.baselayout.InsetsChangedListener;
 import com.android.car.ui.button.CarUiButton;
 import com.android.car.ui.button.CarUiButtonAttributes;
 import com.android.car.ui.recyclerview.CarUiRecyclerView;
 import com.android.car.ui.toolbar.ToolbarController;
+import com.android.car.ui.widget.CarUiTextView;
 
 /**
  * This interface contains methods to create customizable carui components.
@@ -64,7 +66,24 @@ public interface SharedLibraryFactory {
             @Nullable CarUiButtonAttributes attrs);
 
     /**
+     * Creates a {@link CarUiTextView}.
+     *
+     * @param context The visual context to create views with.
+     * @return A {@link CarUiTextView}
+     */
+    @NonNull
+    CarUiTextView createTextView(Context context, AttributeSet attrs);
+
+    /**
+     * Creates a app styled view.
+     *
+     * @return the view used for app styled view.
+     */
+    AppStyledViewController createAppStyledView();
+
+    /**
      * Creates an instance of CarUiRecyclerView
+     *
      * @param context The visual context to create views with.
      * @param attrs An object containing initial attributes for the button.
      */

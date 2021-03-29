@@ -34,12 +34,16 @@ import java.util.regex.Pattern;
 class AdapterClassLoader extends PathClassLoader {
 
     @Nullable
-    private final ClassLoader mAdditionalClassLoader;
+    private final ClassLoader mSharedLibraryClassLoader;
 
-    private final Pattern mPattern = Pattern.compile(
+    private static final Pattern PATTERN = Pattern.compile(
             "^com\\.android\\.car\\.ui\\..*AdapterV[0-9]+(\\$.*)?$"
             + "|Lambda"
             + "|^" + Pattern.quote(OemApiUtil.class.getName()) + "$");
+
+    private static final Pattern SHARED_LIBRARY_PATTERN =
+            Pattern.compile("^com\\.android\\.car\\.ui\\.sharedlibrary\\."
+                    + "(oemapis\\..*|SharedLibraryVersionProviderImpl)$");
 
     /**
      * Equivalent to calling {@link #AdapterClassLoader(String, String, ClassLoader, ClassLoader)}
@@ -68,7 +72,7 @@ class AdapterClassLoader extends PathClassLoader {
             @Nullable ClassLoader parent, @Nullable ClassLoader additionalClassloader,
                 boolean delegateResourceLoading) {
         super(dexPath, librarySearchPath, parent);
-        mAdditionalClassLoader = additionalClassloader;
+        mSharedLibraryClassLoader = additionalClassloader;
     }
 
     /**
@@ -97,7 +101,7 @@ class AdapterClassLoader extends PathClassLoader {
         ClassNotFoundException fromSuper = null;
 
         // Only load adapter classes and certain util classes in this classloader.
-        if (name != null && mPattern.matcher(name).find()) {
+        if (name != null && PATTERN.matcher(name).find()) {
             // Next, check whether the class in question is present in the dexPath that this
             // classloader operates on, or its shared libraries.
             try {
@@ -109,9 +113,9 @@ class AdapterClassLoader extends PathClassLoader {
 
         // Loading OEM-APIs
         // Next, check any additional classloaders.
-        if (mAdditionalClassLoader != null) {
+        if (mSharedLibraryClassLoader != null && SHARED_LIBRARY_PATTERN.matcher(name).matches()) {
             try {
-                return mAdditionalClassLoader.loadClass(name);
+                return mSharedLibraryClassLoader.loadClass(name);
             } catch (ClassNotFoundException ignored) {
                 // It's fine, just continue
             }

@@ -122,8 +122,6 @@ limitations under the License.-->
       <item type="color" name="car_ui_toolbar_tab_item_selector"/>
       <item type="color" name="car_ui_toolbar_tab_selected_color"/>
       <item type="color" name="car_ui_toolbar_tab_unselected_color"/>
-      <item type="dimen" name="car_ui_app_styled_dialog_height"/>
-      <item type="dimen" name="car_ui_app_styled_dialog_width"/>
       <item type="dimen" name="car_ui_body1_size"/>
       <item type="dimen" name="car_ui_body2_size"/>
       <item type="dimen" name="car_ui_body3_size"/>
@@ -272,7 +270,6 @@ limitations under the License.-->
       <item type="dimen" name="car_ui_touch_target_width"/>
       <item type="dimen" name="wrap_content"/>
       <item type="drawable" name="car_ui_activity_background"/>
-      <item type="drawable" name="car_ui_app_styled_view_background"/>
       <item type="drawable" name="car_ui_divider"/>
       <item type="drawable" name="car_ui_focus_area_background_highlight"/>
       <item type="drawable" name="car_ui_focus_area_foreground_highlight"/>
@@ -304,7 +301,6 @@ limitations under the License.-->
       <item type="drawable" name="car_ui_preference_icon_chevron"/>
       <item type="drawable" name="car_ui_preference_icon_chevron_disabled"/>
       <item type="drawable" name="car_ui_preference_icon_chevron_enabled"/>
-      <item type="drawable" name="car_ui_recycler_view_ime_wide_screen_thumb"/>
       <item type="drawable" name="car_ui_recyclerview_button_ripple_background"/>
       <item type="drawable" name="car_ui_recyclerview_divider"/>
       <item type="drawable" name="car_ui_recyclerview_ic_down"/>
@@ -320,9 +316,6 @@ limitations under the License.-->
       <item type="id" name="car_ui_alert_icon"/>
       <item type="id" name="car_ui_alert_subtitle"/>
       <item type="id" name="car_ui_alert_title"/>
-      <item type="id" name="car_ui_app_styled_content"/>
-      <item type="id" name="car_ui_app_styled_item"/>
-      <item type="id" name="car_ui_app_styled_view_icon_close"/>
       <item type="id" name="car_ui_base_layout_content_container"/>
       <item type="id" name="car_ui_closeKeyboard"/>
       <item type="id" name="car_ui_component_reference"/>
@@ -355,6 +348,7 @@ limitations under the License.-->
       <item type="id" name="car_ui_list_limiting_message"/>
       <item type="id" name="car_ui_preference_container_without_widget"/>
       <item type="id" name="car_ui_recycler_view"/>
+      <item type="id" name="car_ui_recycler_view_container"/>
       <item type="id" name="car_ui_scroll_bar"/>
       <item type="id" name="car_ui_scrollbar_page_down"/>
       <item type="id" name="car_ui_scrollbar_page_up"/>
@@ -427,14 +421,13 @@ limitations under the License.-->
       <item type="layout" name="car_ui_alert_dialog_edit_text"/>
       <item type="layout" name="car_ui_alert_dialog_list"/>
       <item type="layout" name="car_ui_alert_dialog_title_with_subtitle"/>
-      <item type="layout" name="car_ui_app_styled_view"/>
-      <item type="layout" name="car_ui_app_styled_view_item"/>
       <item type="layout" name="car_ui_base_layout"/>
       <item type="layout" name="car_ui_base_layout_toolbar"/>
       <item type="layout" name="car_ui_base_layout_toolbar_legacy"/>
       <item type="layout" name="car_ui_header_list_item"/>
       <item type="layout" name="car_ui_ims_wide_screen_input_view"/>
       <item type="layout" name="car_ui_list_item"/>
+      <item type="layout" name="car_ui_list_item_compact"/>
       <item type="layout" name="car_ui_list_limiting_message"/>
       <item type="layout" name="car_ui_list_preference"/>
       <item type="layout" name="car_ui_preference"/>
@@ -453,6 +446,7 @@ limitations under the License.-->
       <item type="layout" name="car_ui_radio_button_preference_widget"/>
       <item type="layout" name="car_ui_recycler_view"/>
       <item type="layout" name="car_ui_recycler_view_item"/>
+      <item type="layout" name="car_ui_recycler_view_no_gutter"/>
       <item type="layout" name="car_ui_recyclerview_scrollbar"/>
       <item type="layout" name="car_ui_seekbar_dialog"/>
       <item type="layout" name="car_ui_toolbar"/>
