@@ -52,6 +52,7 @@ import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecora
 import com.android.car.ui.utils.CarUiUtils;
 import com.android.car.ui.utils.CarUxRestrictionsUtil;
 
+import java.lang.reflect.Constructor;
 import java.util.Objects;
 
 /**
@@ -361,6 +362,15 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
      * the recycler view was set with the same layout params.
      */
     private void installExternalScrollBar() {
+        if (mContainer.getParent() != null) {
+            // We've already installed the parent container.
+            // onAttachToWindow() can be called multiple times, but on the second time
+            // we will crash if we try to add mContainer as a child of a view again while
+            // it already has a parent.
+            return;
+        }
+
+        mContainer.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(getContext());
         inflater.inflate(R.layout.car_ui_recycler_view, mContainer, true);
         mContainer.setVisibility(mContainerVisibility);
@@ -404,7 +414,9 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
             throw andLog("Error loading scroll bar component: " + mScrollBarClass, t);
         }
         try {
-            mScrollBar = (ScrollBar) cls.getDeclaredConstructor().newInstance();
+            Constructor<?> cnst = cls.getDeclaredConstructor();
+            cnst.setAccessible(true);
+            mScrollBar = (ScrollBar) cnst.newInstance();
         } catch (Throwable t) {
             throw andLog("Error creating scroll bar component: " + mScrollBarClass, t);
         }
