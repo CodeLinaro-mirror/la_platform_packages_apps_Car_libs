@@ -19,7 +19,6 @@ package com.android.car.ui.imewidescreen;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.assertThat;
-import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -28,14 +27,12 @@ import static com.android.car.ui.core.SearchResultsProvider.ITEM_ID;
 import static com.android.car.ui.core.SearchResultsProvider.SECONDARY_IMAGE_ID;
 import static com.android.car.ui.core.SearchResultsProvider.SUBTITLE;
 import static com.android.car.ui.core.SearchResultsProvider.TITLE;
-import static com.android.car.ui.core.SearchResultsProviderTest.AUTHORITY;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.ADD_DESC_TITLE_TO_CONTENT_AREA;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.ADD_DESC_TO_CONTENT_AREA;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.ADD_ERROR_DESC_TO_INPUT_AREA;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.CONTENT_AREA_SURFACE_PACKAGE;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.REQUEST_RENDER_CONTENT_AREA;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.WIDE_SCREEN_ACTION;
-import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.WIDE_SCREEN_SEARCH_RESULTS;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenTestActivity.sCarUiImeWideScreenController;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -45,17 +42,14 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import android.app.Dialog;
-import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.inputmethodservice.ExtractEditText;
 import android.inputmethodservice.InputMethodService;
 import android.inputmethodservice.InputMethodService.Insets;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.SurfaceControlViewHost;
@@ -81,9 +75,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 
 /**
@@ -237,32 +229,6 @@ public class CarUiImeWideScreenControllerTest {
         onView(withId(R.id.car_ui_wideScreenErrorMessage)).check(
                 matches(withText(containsString("Error Message"))));
         onView(withId(R.id.car_ui_wideScreenError)).check(matches(isDisplayed()));
-    }
-
-    @Test
-    public void onAppPrivateCommand_shouldShowSearchResults() {
-        ContentResolver cr = ApplicationProvider.getApplicationContext().getContentResolver();
-        cr.insert(Uri.parse(AUTHORITY), getRecord());
-
-        when(mInputMethodService.getWindow()).thenReturn(mDialog);
-        when(mDialog.getWindow()).thenReturn(mWindow);
-
-        sCarUiImeWideScreenController.setExtractEditText(new ExtractEditText(mContext));
-        sCarUiImeWideScreenController.setEditorInfo(mEditorInfoMock);
-
-        CarUiImeWideScreenController spy = Mockito.spy(sCarUiImeWideScreenController);
-
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-            doReturn("com.android.car.ui.test").when(spy).getPackageName(ArgumentMatchers.any());
-            Bundle bundle = new Bundle();
-            spy.onAppPrivateCommand(WIDE_SCREEN_SEARCH_RESULTS, bundle);
-        });
-
-        onView(withId(R.id.car_ui_wideScreenSearchResultList)).check(matches(isDisplayed()));
-        onView(withId(R.id.car_ui_wideScreenSearchResultList))
-                .check(matches(atPosition(0, hasDescendant(withText("Title")))));
-        onView(withId(R.id.car_ui_wideScreenSearchResultList))
-                .check(matches(atPosition(0, hasDescendant(withText("SubTitle")))));
     }
 
     @Test

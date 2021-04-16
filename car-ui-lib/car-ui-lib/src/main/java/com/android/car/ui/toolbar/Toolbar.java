@@ -688,6 +688,11 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
         mController.setSearchResultsView(view);
     }
 
+    @Override
+    public void setSearchResultsInputViewIcon(Drawable drawable) {
+        mController.setSearchResultsInputViewIcon(drawable);
+    }
+
     /**
      * Sets list of search item {@link CarUiListItem} to be displayed in the IMS
      * template. This method should be called when system is running in a wide screen mode. Apps
