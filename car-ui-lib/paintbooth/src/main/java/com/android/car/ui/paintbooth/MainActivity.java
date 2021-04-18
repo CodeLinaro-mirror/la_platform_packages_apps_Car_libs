@@ -42,6 +42,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.car.ui.baselayout.Insets;
 import com.android.car.ui.baselayout.InsetsChangedListener;
 import com.android.car.ui.core.CarUi;
+import com.android.car.ui.paintbooth.appstyledview.AppStyledViewSampleActivity;
+import com.android.car.ui.paintbooth.button.CarUiButtonActivity;
 import com.android.car.ui.paintbooth.caruirecyclerview.CarUiListItemActivity;
 import com.android.car.ui.paintbooth.caruirecyclerview.CarUiRecyclerViewActivity;
 import com.android.car.ui.paintbooth.caruirecyclerview.GridCarUiRecyclerViewActivity;
@@ -54,6 +56,7 @@ import com.android.car.ui.paintbooth.toolbar.NoCarUiToolbarActivity;
 import com.android.car.ui.paintbooth.toolbar.OldToolbarActivity;
 import com.android.car.ui.paintbooth.toolbar.ToolbarActivity;
 import com.android.car.ui.paintbooth.widescreenime.WideScreenImeActivity;
+import com.android.car.ui.paintbooth.widescreenime.WideScreenTestView;
 import com.android.car.ui.paintbooth.widgets.WidgetActivity;
 import com.android.car.ui.recyclerview.CarUiRecyclerView;
 import com.android.car.ui.toolbar.ToolbarController;
@@ -79,6 +82,7 @@ public class MainActivity extends Activity implements InsetsChangedListener {
             new SwitchElement("Enable shared library", this::isSharedLibEnabled,
                     this::onSharedLibSwitchChanged),
             new ActivityElement("Dialogs sample", DialogsActivity.class),
+            new ActivityElement("App Styled View Modal", AppStyledViewSampleActivity.class),
             new ActivityElement("List sample", CarUiRecyclerViewActivity.class),
             new ActivityElement("Grid sample", GridCarUiRecyclerViewActivity.class),
             new ActivityElement("Preferences sample", PreferenceActivity.class),
@@ -89,6 +93,8 @@ public class MainActivity extends Activity implements InsetsChangedListener {
             new ActivityElement("No CarUiToolbar sample", NoCarUiToolbarActivity.class),
             new ActivityElement("Widget sample", WidgetActivity.class),
             new ActivityElement("Wide Screen IME", WideScreenImeActivity.class),
+            new ActivityElement("Wide Screen View IME", WideScreenTestView.class),
+            new ActivityElement("CarUiButton sample", CarUiButtonActivity.class),
             new ActivityElement("ListItem sample", CarUiListItemActivity.class));
 
     private abstract static class ViewHolder extends RecyclerView.ViewHolder {

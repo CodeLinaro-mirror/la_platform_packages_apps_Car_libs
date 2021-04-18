@@ -28,6 +28,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.os.Build.VERSION_CODES;
 import android.text.PrecomputedText;
 import android.text.TextUtils;
 import android.util.Log;
@@ -50,7 +52,6 @@ import com.android.car.ui.recyclerview.CarUiContentListItem;
 import com.android.car.ui.recyclerview.CarUiListItem;
 import com.android.car.ui.recyclerview.CarUiListItemAdapter;
 import com.android.car.ui.utils.CarUiUtils;
-import com.android.car.ui.utils.CarUxRestrictionsUtil;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -77,9 +78,11 @@ public final class ToolbarControllerImpl implements ToolbarController {
     private ViewGroup mNavIconContainer;
     private ViewGroup mTitleContainer;
     private TextView mTitle;
+    @NonNull
     private CharSequence mTitleText = "";
     private TextView mSubtitle;
-    private CharSequence mSubtitleText;
+    @NonNull
+    private CharSequence mSubtitleText = "";
     private ImageView mTitleLogo;
     private ViewGroup mTitleLogoContainer;
     private TabLayout mTabLayout;
@@ -120,6 +123,8 @@ public final class ToolbarControllerImpl implements ToolbarController {
     private boolean mNavIconSpaceReserved;
     private boolean mLogoFillsNavIconSpace;
     private View mViewForContentAreaInWideScreenMode;
+    private Drawable mSearchResultsInputViewIcon;
+    private View mWideScreenViewParent;
     private boolean mShowLogo;
     private List<? extends CarUiImeSearchListItem> mSearchItems;
     private final ProgressBarController mProgressBar;
@@ -127,15 +132,6 @@ public final class ToolbarControllerImpl implements ToolbarController {
         updateOverflowDialog(item);
         setState(getState());
     };
-
-    // Despite the warning, this has to be a field so it's not garbage-collected.
-    // The only other reference to it is a weak reference
-    private final CarUxRestrictionsUtil.OnUxRestrictionsChangedListener
-            mOnUxRestrictionsChangedListener = restrictions -> {
-                for (MenuItemRenderer renderer : mMenuItemRenderers) {
-                    renderer.setCarUxRestrictions(restrictions);
-                }
-            };
 
 
     public ToolbarControllerImpl(View view) {
@@ -202,10 +198,6 @@ public final class ToolbarControllerImpl implements ToolbarController {
         setBackgroundShown(true);
 
         mOverflowAdapter = new CarUiListItemAdapter(mUiOverflowItems);
-
-        // This holds weak references so we don't need to unregister later
-        CarUxRestrictionsUtil.getInstance(getContext())
-                .register(mOnUxRestrictionsChangedListener);
     }
 
     private Context getContext() {
@@ -283,8 +275,8 @@ public final class ToolbarControllerImpl implements ToolbarController {
     @Override
     public void setSubtitle(@StringRes int subTitle) {
         String subTitleText = getContext().getString(subTitle);
-        asyncSetText(mSubtitle, subTitleText, Runnable::run);
         mSubtitleText = subTitleText;
+        asyncSetText(mSubtitle, subTitleText == null ? "" : subTitleText, Runnable::run);
         setState(getState());
     }
 
@@ -295,8 +287,8 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     @Override
     public void setSubtitle(CharSequence subTitle) {
-        asyncSetText(mSubtitle, subTitle, Runnable::run);
-        mSubtitleText = subTitle;
+        mSubtitleText = subTitle == null ? "" : subTitle;
+        asyncSetText(mSubtitle, mSubtitleText, Runnable::run);
         setState(getState());
     }
 
@@ -623,7 +615,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
         }
 
         mMenuItemsXmlId = resId;
-        List<MenuItem> menuItems = MenuItemRenderer.readMenuItemList(getContext(), resId);
+        List<MenuItem> menuItems = MenuItemXmlParserUtil.readMenuItemList(getContext(), resId);
         setMenuItemsInternal(menuItems);
         return menuItems;
     }
@@ -766,13 +758,18 @@ public final class ToolbarControllerImpl implements ToolbarController {
                     ViewGroup.LayoutParams.MATCH_PARENT);
             mSearchViewContainer.addView(searchView, layoutParams);
             if (canShowSearchResultsView()) {
-                searchView.setViewToImeWideScreenSurface(mViewForContentAreaInWideScreenMode);
+                searchView.setViewToImeWideScreenSurface(mViewForContentAreaInWideScreenMode,
+                        mWideScreenViewParent);
             }
 
             searchView.installWindowInsetsListener(mSearchViewContainer);
 
             if (mSearchItems != null) {
                 searchView.setSearchItemsForWideScreen(mSearchItems);
+            }
+
+            if (mSearchResultsInputViewIcon != null) {
+                searchView.setSearchResultsInputViewIcon(mSearchResultsInputViewIcon);
             }
 
             mSearchView = searchView;
@@ -894,7 +891,8 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     private static boolean isWideScreenMode(Context context) {
         return getBooleanSystemProperty(context.getResources(),
-                R.string.car_ui_ime_wide_screen_system_property_name, false);
+                R.string.car_ui_ime_wide_screen_system_property_name, false)
+                && Build.VERSION.SDK_INT >= VERSION_CODES.R;
     }
 
     /**
@@ -927,11 +925,31 @@ public final class ToolbarControllerImpl implements ToolbarController {
                             + mContext.getPackageName());
         }
 
-        if (mSearchView != null) {
-            mSearchView.setViewToImeWideScreenSurface(view);
+        View contentArea = view;
+        ViewGroup parent = null;
+        if (contentArea != null) {
+            parent = (ViewGroup) contentArea.getParent();
+        }
+        if (parent != null) {
+            parent.removeAllViews();
         }
 
-        mViewForContentAreaInWideScreenMode = view;
+        if (mSearchView != null) {
+            mSearchView.setViewToImeWideScreenSurface(contentArea, parent);
+        }
+
+        mViewForContentAreaInWideScreenMode = contentArea;
+        mWideScreenViewParent = parent;
+    }
+
+    @Override
+    public void setSearchResultsInputViewIcon(Drawable drawable) {
+        Log.d(TAG, "setSearchResultsInputViewIcon: ");
+        if (mSearchView != null) {
+            mSearchView.setSearchResultsInputViewIcon(drawable);
+        }
+
+        mSearchResultsInputViewIcon = drawable;
     }
 
     /**

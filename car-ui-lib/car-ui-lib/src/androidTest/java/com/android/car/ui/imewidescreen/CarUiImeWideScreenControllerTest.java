@@ -61,6 +61,7 @@ import android.inputmethodservice.InputMethodService;
 import android.inputmethodservice.InputMethodService.Insets;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.view.LayoutInflater;
 import android.view.SurfaceControlViewHost;
 import android.view.View;
@@ -105,9 +106,6 @@ public class CarUiImeWideScreenControllerTest {
 
     @Mock
     private InputConnection mInputConnection;
-
-    @Mock
-    private SurfaceControlViewHost.SurfacePackage mSurfacePackageMock;
 
     @Mock
     private InputMethodService mInputMethodService;
@@ -249,39 +247,6 @@ public class CarUiImeWideScreenControllerTest {
     }
 
     @Test
-    public void onAppPrivateCommand_shouldShowSearchResults() {
-        ContentResolver cr = ApplicationProvider.getApplicationContext().getContentResolver();
-        cr.insert(Uri.parse(AUTHORITY), getRecord());
-
-        when(mInputMethodService.getWindow()).thenReturn(mDialog);
-        when(mDialog.getWindow()).thenReturn(mWindow);
-
-        sCarUiImeWideScreenController.setExtractEditText(new ExtractEditText(mContext));
-        sCarUiImeWideScreenController.setEditorInfo(mEditorInfoMock);
-        sCarUiImeWideScreenController.setInputConnection(mInputConnection);
-
-        CarUiImeWideScreenController spy = Mockito.spy(sCarUiImeWideScreenController);
-
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-            doReturn("com.android.car.ui.test").when(spy).getPackageName(ArgumentMatchers.any());
-            doNothing().when(spy).onItemClicked(ArgumentMatchers.any());
-            Bundle bundle = new Bundle();
-            spy.onAppPrivateCommand(WIDE_SCREEN_SEARCH_RESULTS, bundle);
-        });
-
-        onView(withId(R.id.car_ui_wideScreenSearchResultList)).check(matches(isDisplayed()));
-        onView(withId(R.id.car_ui_wideScreenSearchResultList))
-                .check(matches(atPosition(0, hasDescendant(withText("Title")))));
-        onView(withId(R.id.car_ui_wideScreenSearchResultList))
-                .check(matches(atPosition(0, hasDescendant(withText("SubTitle")))));
-        onView(withId(R.id.car_ui_wideScreenSearchResultList))
-                .perform(RecyclerViewActions.actionOnItem(hasDescendant(withText("Title")),
-                        click()));
-
-        verify(spy, times(1)).onItemClicked("1");
-    }
-
-    @Test
     public void onAppPrivateCommand_shouldShowSurfaceView() {
         when(mInputMethodService.getWindow()).thenReturn(mDialog);
         when(mDialog.getWindow()).thenReturn(mWindow);
@@ -290,7 +255,12 @@ public class CarUiImeWideScreenControllerTest {
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Bundle bundle = new Bundle();
-            bundle.putParcelable(CONTENT_AREA_SURFACE_PACKAGE, mSurfacePackageMock);
+            // can't be inline to avoid ambiguity of constructors in SurfaceControlViewHost.
+            IBinder hostToken = null;
+            SurfaceControlViewHost surfaceControlViewHost = new SurfaceControlViewHost(mContext,
+                    null, hostToken);
+            bundle.putParcelable(CONTENT_AREA_SURFACE_PACKAGE,
+                    surfaceControlViewHost.getSurfacePackage());
             sCarUiImeWideScreenController.onAppPrivateCommand(WIDE_SCREEN_ACTION, bundle);
         });
 
