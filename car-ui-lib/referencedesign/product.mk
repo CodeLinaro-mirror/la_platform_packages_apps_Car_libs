@@ -28,6 +28,7 @@ PRODUCT_PACKAGES += \
     googlecarui-com-google-android-packageinstaller \
     googlecarui-com-google-android-carassistant \
     googlecarui-com-google-android-tts \
+    googlecarui-com-android-htmlviewer \
     googlecarui-com-android-managedprovisioning \
     googlecarui-com-android-vending \
 
