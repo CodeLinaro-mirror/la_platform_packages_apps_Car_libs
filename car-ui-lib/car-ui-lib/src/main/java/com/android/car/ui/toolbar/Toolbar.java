@@ -19,7 +19,6 @@ import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -163,7 +162,7 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
                 setSearchHint(searchHint);
             }
 
-            switch (a.getInt(R.styleable.CarUiToolbar_car_ui_state, 0)) {
+            switch (a.getInt(R.styleable.CarUiToolbar_car_ui_state, -1)) {
                 case 0:
                     setState(State.HOME);
                     break;
@@ -174,13 +173,10 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
                     setState(State.SEARCH);
                     break;
                 default:
-                    if (Log.isLoggable(TAG, Log.WARN)) {
-                        Log.w(TAG, "Unknown initial state");
-                    }
                     break;
             }
 
-            switch (a.getInt(R.styleable.CarUiToolbar_car_ui_navButtonMode, 0)) {
+            switch (a.getInt(R.styleable.CarUiToolbar_car_ui_navButtonMode, -1)) {
                 case 0:
                     setNavButtonMode(NavButtonMode.BACK);
                     break;
@@ -191,9 +187,6 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
                     setNavButtonMode(NavButtonMode.DOWN);
                     break;
                 default:
-                    if (Log.isLoggable(TAG, Log.WARN)) {
-                        Log.w(TAG, "Unknown navigation button style");
-                    }
                     break;
             }
         } finally {
@@ -397,6 +390,11 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
         mController.setSearchIcon(d);
     }
 
+    @Override
+    public void setSearchMode(SearchMode mode) {
+        mController.setSearchMode(mode);
+    }
+
     /**
      * An enum of possible styles the nav button could be in. All styles will still call
      * {@link OnBackListener#onBack()}.
@@ -407,7 +405,9 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
         /** A close button */
         CLOSE,
         /** A down button, used to indicate that the page will animate down when navigating away */
-        DOWN
+        DOWN,
+        /** Don't show the nav button */
+        DISABLED,
     }
 
     /** Sets the {@link NavButtonMode} */
@@ -644,18 +644,21 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
         return mController.unregisterOnSearchListener(listener);
     }
 
-    /**
-     * Returns true if the toolbar can display search result items. One example of this is when the
-     * system is configured to display search items in the IME instead of in the app.
-     */
+    @Override
+    public void setSearchConfig(SearchConfig searchConfig) {
+        mController.setSearchConfig(searchConfig);
+    }
+
+    @Override
+    public SearchCapabilities getSearchCapabilities() {
+        return mController.getSearchCapabilities();
+    }
+
     @Override
     public boolean canShowSearchResultItems() {
         return mController.canShowSearchResultItems();
     }
 
-    /**
-     * Returns true if the app is allowed to set search results view.
-     */
     @Override
     public boolean canShowSearchResultsView() {
         return mController.canShowSearchResultsView();
@@ -667,8 +670,9 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
      *
      * <p>Note: Apps can only call this method if the package name is allowed via OEM to render
      * their view.  To check if the application have the permission to do so or not first call
-     * {@link #canShowSearchResultsView()}. If the app is not allowed this method will throw an
-     * {@link IllegalStateException}
+     * {@link SearchCapabilities#canShowSearchResultsView()}. If the app is not allowed this
+     * method
+     * will throw an {@link IllegalStateException}
      *
      * @param view to be added in the container.
      */
@@ -685,7 +689,7 @@ public final class Toolbar extends FrameLayout implements ToolbarController {
     /**
      * Sets list of search item {@link CarUiListItem} to be displayed in the IMS
      * template. This method should be called when system is running in a wide screen mode. Apps
-     * can check that by using {@link #canShowSearchResultItems()}
+     * can check that by using {@link SearchCapabilities#canShowSearchResultItems()}
      * Else, this method will throw an {@link IllegalStateException}
      */
     @Override
