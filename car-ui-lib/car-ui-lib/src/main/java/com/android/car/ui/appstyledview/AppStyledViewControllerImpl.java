@@ -17,22 +17,28 @@
 package com.android.car.ui.appstyledview;
 
 import android.content.Context;
+import android.content.res.Configuration;
+import android.util.DisplayMetrics;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.WindowManager.LayoutParams;
 import android.widget.ImageView;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.android.car.ui.CarUiLayoutInflaterFactory;
 import com.android.car.ui.R;
 
 /**
  * Controller to interact with the app styled view.
  */
 public class AppStyledViewControllerImpl implements AppStyledViewController {
+
+    private static final double VISIBLE_SCREEN_PERCENTAGE = 0.9;
 
     private final Context mContext;
     @AppStyledViewNavIcon
@@ -58,15 +64,43 @@ public class AppStyledViewControllerImpl implements AppStyledViewController {
 
     @Override
     public LayoutParams getDialogWindowLayoutParam(LayoutParams params) {
-        params.width = mContext.getResources().getDimensionPixelSize(
+
+        DisplayMetrics displayMetrics = new DisplayMetrics();
+        WindowManager wm = mContext.getSystemService(WindowManager.class);
+        wm.getDefaultDisplay().getMetrics(displayMetrics);
+
+        int maxWidth = mContext.getResources().getDimensionPixelSize(
+                R.dimen.car_ui_app_styled_dialog_width_max);
+        int maxHeight = mContext.getResources().getDimensionPixelSize(
+                R.dimen.car_ui_app_styled_dialog_height_max);
+
+        int displayWidth = (int) (displayMetrics.widthPixels * VISIBLE_SCREEN_PERCENTAGE);
+        int displayHeight = (int) (displayMetrics.heightPixels * VISIBLE_SCREEN_PERCENTAGE);
+
+        if (mContext.getResources().getConfiguration()
+                .orientation == Configuration.ORIENTATION_LANDSCAPE && maxWidth < displayWidth) {
+            params.gravity = Gravity.START;
+        }
+
+        int width = mContext.getResources().getDimensionPixelSize(
                 R.dimen.car_ui_app_styled_dialog_width);
-        params.height = mContext.getResources().getDimensionPixelSize(
+        int height = mContext.getResources().getDimensionPixelSize(
                 R.dimen.car_ui_app_styled_dialog_height);
-        params.gravity = Gravity.TOP | Gravity.START;
-        params.x = mContext.getResources().getDimensionPixelSize(
+
+        params.width = width != 0 ? width : Math.min(displayWidth, maxWidth);
+        params.height = height != 0 ? height : Math.min(displayHeight, maxHeight);
+
+        int posX = mContext.getResources().getDimensionPixelSize(
                 R.dimen.car_ui_app_styled_dialog_position_x);
-        params.y = mContext.getResources().getDimensionPixelSize(
+        int posY = mContext.getResources().getDimensionPixelSize(
                 R.dimen.car_ui_app_styled_dialog_position_y);
+
+        if (posX != 0 || posY != 0) {
+            params.gravity = Gravity.TOP | Gravity.START;
+            params.x = posX;
+            params.y = posY;
+        }
+
         return params;
     }
 
@@ -75,6 +109,9 @@ public class AppStyledViewControllerImpl implements AppStyledViewController {
         // create ContextThemeWrapper from the original Activity Context with the custom theme
         final Context contextThemeWrapper = new ContextThemeWrapper(mContext, R.style.Theme_CarUi);
         LayoutInflater inflater = LayoutInflater.from(mContext);
+        if (inflater.getFactory2() == null) {
+            inflater.setFactory2(new CarUiLayoutInflaterFactory());
+        }
         // clone the inflater using the ContextThemeWrapper
         LayoutInflater localInflater = inflater.cloneInContext(contextThemeWrapper);
 

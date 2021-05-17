@@ -24,9 +24,12 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
+
 import com.android.car.ui.sharedlibrary.oemapis.toolbar.MenuItemOEMV1;
 import com.android.car.ui.sharedlibrary.oemapis.toolbar.ProgressBarControllerOEMV1;
-import com.android.car.ui.sharedlibrary.oemapis.toolbar.SearchItemOEMV1;
+import com.android.car.ui.sharedlibrary.oemapis.toolbar.SearchCapabilitiesOEMV1;
+import com.android.car.ui.sharedlibrary.oemapis.toolbar.SearchConfigOEMV1;
 import com.android.car.ui.sharedlibrary.oemapis.toolbar.TabOEMV1;
 import com.android.car.ui.sharedlibrary.oemapis.toolbar.ToolbarControllerOEMV1;
 
@@ -50,9 +53,14 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
     private final ProgressBarController mProgressBar;
     private final TabLayout mTabContainer;
     private final ViewGroup mMenuItemsContainer;
+    private final SearchController mSearchController;
+    private final ViewGroup mNavIconContainer;
+
+    private final boolean mTitleAndTabsMutuallyExclusive;
+    private final boolean mLogoFillsNavSpace;
+    private final boolean mNavIconSpaceReserved;
 
     private Runnable mBackListener;
-    private int mNavButtonMode = ToolbarControllerOEMV1.NAV_BUTTON_MODE_BACK;
 
     private boolean mBackButtonVisible = false;
     private boolean mHasLogo = false;
@@ -62,6 +70,7 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
     ToolbarControllerImpl(View view, Context sharedLibraryContext, Context activityContext) {
         mSharedLibraryContext = sharedLibraryContext;
         mBackButtonView = view.requireViewById(R.id.toolbar_nav_icon);
+        mNavIconContainer = view.requireViewById(R.id.toolbar_nav_icon_container);
         mTitleView = view.requireViewById(R.id.toolbar_title);
         mSubtitleView = view.requireViewById(R.id.toolbar_subtitle);
         mLogo = view.requireViewById(R.id.toolbar_title_logo);
@@ -70,7 +79,16 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
                 view.requireViewById(R.id.toolbar_progress_bar));
         mTabContainer = view.requireViewById(R.id.toolbar_tabs);
         mMenuItemsContainer = view.requireViewById(R.id.toolbar_menu_items_container);
+        mSearchController = new SearchController(
+                view.requireViewById(R.id.toolbar_search_view_stub));
         mOverflowMenuItem = new OverflowMenuItem(sharedLibraryContext, activityContext);
+
+        mTitleAndTabsMutuallyExclusive = sharedLibraryContext.getResources()
+                .getBoolean(R.bool.toolbar_title_and_tabs_mutually_exclusive);
+        mLogoFillsNavSpace = sharedLibraryContext.getResources()
+                .getBoolean(R.bool.toolbar_logo_fills_nav_icon_space);
+        mNavIconSpaceReserved = sharedLibraryContext.getResources()
+                .getBoolean(R.bool.toolbar_nav_icon_space_reserved);
     }
 
     @Override
@@ -136,69 +154,58 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
     }
 
     @Override
-    public void setSearchHint(String hint) {
-
+    public void setSearchHint(@Nullable String hint) {
+        mSearchController.setSearchHint(hint);
     }
 
     @Override
-    public void setSearchIcon(Drawable d) {
-
+    public void setSearchIcon(@Nullable Drawable d) {
+        mSearchController.setSearchIcon(d);
     }
 
     @Override
-    public void setSearchQuery(String query) {
-
+    public void setSearchQuery(@Nullable String query) {
+        mSearchController.setSearchQuery(query);
     }
 
     @Override
     public void setSearchMode(int searchMode) {
         if (mSearchMode != searchMode) {
             mSearchMode = searchMode;
+            mSearchController.setSearchMode(searchMode);
             update();
         }
     }
 
     @Override
-    public boolean canShowSearchResultItems() {
-        return false;
+    public SearchCapabilitiesOEMV1 getSearchCapabilities() {
+        return null;
     }
 
     @Override
-    public boolean canShowSearchResultsView() {
-        return false;
-    }
-
-    @Override
-    public void setSearchResultsView(View view) {
-        // Intentional no-op as canShowSearchResultsView returns false
-    }
-
-    @Override
-    public void setSearchResultsInputViewIcon(Drawable view) {
-        // Intentional no-op as canShowSearchResultsView returns false
-    }
-
-    @Override
-    public void setSearchResultItems(List<? extends SearchItemOEMV1> searchItems) {
-        // Intentional no-op as canShowSearchResultItems returns false
+    public void setSearchConfig(SearchConfigOEMV1 searchInfo) {
+        // Intentional no-op as getSearchCapabilities returns null
     }
 
     @Override
     public void setNavButtonMode(int mode) {
-        mNavButtonMode = mode;
         boolean visible = mode != NAV_BUTTON_MODE_DISABLED;
         if (visible != mBackButtonVisible) {
             mBackButtonVisible = visible;
-            mBackButtonView.setOnClickListener(mBackButtonVisible ? v -> {
+            mNavIconContainer.setOnClickListener(mBackButtonVisible ? v -> {
                 if (mBackListener != null) {
                     mBackListener.run();
                 }
             } : null);
-            mBackButtonView.setClickable(mBackButtonVisible);
+            mNavIconContainer.setClickable(mBackButtonVisible);
+
+            mNavIconContainer.setContentDescription(mBackButtonVisible
+                ? mSharedLibraryContext.getString(R.string.toolbar_nav_icon_content_description)
+                : null);
             update();
         }
 
-        switch (mNavButtonMode) {
+        switch (mode) {
             case ToolbarControllerOEMV1.NAV_BUTTON_MODE_CLOSE:
                 mBackButtonView.setImageResource(R.drawable.icon_close);
                 break;
@@ -222,9 +229,9 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
                 .collect(Collectors.toList());
 
         List<? extends MenuItemOEMV1> regularMenuItems = Stream.concat(
-                menuItems.stream().filter(
-                        i -> i.getDisplayBehavior() == MenuItemOEMV1.DISPLAY_BEHAVIOR_ALWAYS),
+                menuItems.stream(),
                 Stream.of(mOverflowMenuItem))
+                .filter(i -> i.getDisplayBehavior() == MenuItemOEMV1.DISPLAY_BEHAVIOR_ALWAYS)
                 .collect(Collectors.toList());
 
         mOverflowMenuItem.setOverflowMenuItems(overflowMenuItems);
@@ -240,13 +247,13 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
     }
 
     @Override
-    public void setSearchListener(Consumer<String> listener) {
-
+    public void setSearchListener(@Nullable Consumer<String> listener) {
+        mSearchController.setSearchListener(listener);
     }
 
     @Override
-    public void setSearchCompletedListener(Runnable listener) {
-
+    public void setSearchCompletedListener(@Nullable Runnable listener) {
+        mSearchController.setSearchCompletedListener(listener);
     }
 
     @Override
@@ -260,13 +267,20 @@ class ToolbarControllerImpl implements ToolbarControllerOEMV1 {
     }
 
     private void update() {
-        setVisible(mBackButtonView, mBackButtonVisible);
-        setVisible(mLogoInNavIconSpace, mHasLogo && !mBackButtonVisible);
-        setVisible(mLogo, mHasLogo && mBackButtonVisible);
+        boolean isSearching = mSearchMode != ToolbarControllerOEMV1.SEARCH_MODE_DISABLED;
         boolean hasTabs = mTabContainer.hasTabs();
-        setVisible(mTabContainer, hasTabs);
-        setVisible(mTitleView, !TextUtils.isEmpty(getTitle()) && !hasTabs);
-        setVisible(mSubtitleView, !TextUtils.isEmpty(getSubtitle()) && !hasTabs);
+
+        setVisible(mBackButtonView, mBackButtonVisible);
+        boolean hasLogoInNavIconSpace = mHasLogo && !mBackButtonVisible && mLogoFillsNavSpace;
+        setVisible(mLogoInNavIconSpace, hasLogoInNavIconSpace);
+        setVisible(mLogo, mHasLogo && (mBackButtonVisible || !mLogoFillsNavSpace));
+        setVisible(mNavIconContainer,
+                mNavIconSpaceReserved || hasLogoInNavIconSpace || mBackButtonVisible);
+        setVisible(mTabContainer, hasTabs && !isSearching);
+        setVisible(mTitleView, !TextUtils.isEmpty(getTitle()) && !isSearching
+                && (!hasTabs || !mTitleAndTabsMutuallyExclusive));
+        setVisible(mSubtitleView, !TextUtils.isEmpty(getSubtitle()) && !isSearching
+                && (!hasTabs || !mTitleAndTabsMutuallyExclusive));
     }
 
     private static void setVisible(View view, boolean visible) {

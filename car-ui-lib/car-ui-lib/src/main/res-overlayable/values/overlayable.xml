@@ -122,6 +122,10 @@ limitations under the License.-->
       <item type="color" name="car_ui_toolbar_tab_item_selector"/>
       <item type="color" name="car_ui_toolbar_tab_selected_color"/>
       <item type="color" name="car_ui_toolbar_tab_unselected_color"/>
+      <item type="dimen" name="car_ui_app_styled_dialog_height"/>
+      <item type="dimen" name="car_ui_app_styled_dialog_position_x"/>
+      <item type="dimen" name="car_ui_app_styled_dialog_position_y"/>
+      <item type="dimen" name="car_ui_app_styled_dialog_width"/>
       <item type="dimen" name="car_ui_body1_size"/>
       <item type="dimen" name="car_ui_body2_size"/>
       <item type="dimen" name="car_ui_body3_size"/>
@@ -199,6 +203,8 @@ limitations under the License.-->
       <item type="dimen" name="car_ui_padding_4"/>
       <item type="dimen" name="car_ui_padding_5"/>
       <item type="dimen" name="car_ui_padding_6"/>
+      <item type="dimen" name="car_ui_padding_7"/>
+      <item type="dimen" name="car_ui_padding_8"/>
       <item type="dimen" name="car_ui_preference_category_icon_margin_end"/>
       <item type="dimen" name="car_ui_preference_category_icon_size"/>
       <item type="dimen" name="car_ui_preference_category_min_height"/>
@@ -325,6 +331,7 @@ limitations under the License.-->
       <item type="id" name="car_ui_focus_area"/>
       <item type="id" name="car_ui_fullscreenArea"/>
       <item type="id" name="car_ui_imeWideScreenInputArea"/>
+      <item type="id" name="car_ui_ime_carboard_area"/>
       <item type="id" name="car_ui_ime_surface"/>
       <item type="id" name="car_ui_inputExtractActionAutomotive"/>
       <item type="id" name="car_ui_inputExtractEditTextContainer"/>
@@ -348,7 +355,6 @@ limitations under the License.-->
       <item type="id" name="car_ui_list_limiting_message"/>
       <item type="id" name="car_ui_preference_container_without_widget"/>
       <item type="id" name="car_ui_recycler_view"/>
-      <item type="id" name="car_ui_recycler_view_container"/>
       <item type="id" name="car_ui_scroll_bar"/>
       <item type="id" name="car_ui_scrollbar_page_down"/>
       <item type="id" name="car_ui_scrollbar_page_up"/>
@@ -446,7 +452,6 @@ limitations under the License.-->
       <item type="layout" name="car_ui_radio_button_preference_widget"/>
       <item type="layout" name="car_ui_recycler_view"/>
       <item type="layout" name="car_ui_recycler_view_item"/>
-      <item type="layout" name="car_ui_recycler_view_no_gutter"/>
       <item type="layout" name="car_ui_recyclerview_scrollbar"/>
       <item type="layout" name="car_ui_seekbar_dialog"/>
       <item type="layout" name="car_ui_toolbar"/>
