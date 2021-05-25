@@ -501,9 +501,8 @@ public final class CarUiRecyclerView extends RecyclerView {
     public void setPadding(int left, int top, int right, int bottom) {
         mContainerPaddingRelative = null;
         if (mScrollBarEnabled) {
-            boolean isAtStart = (mScrollBar != null && mScrollBar.isAtStart());
             super.setPadding(0, top, 0, bottom);
-            if (!mHasScrolled || isAtStart) {
+            if (!mHasScrolled) {
                 // If we haven't scrolled, and thus are still at the top of the screen,
                 // we should stay scrolled to the top after applying padding. Without this
                 // scroll, the padding will start scrolled offscreen. We need the padding
