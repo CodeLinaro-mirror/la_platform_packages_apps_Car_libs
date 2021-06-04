@@ -34,8 +34,6 @@
 
     <!-- Recycler View  -->
 
-    <!-- Color of the scroll bar indicator in the CarUiRecyclerView. -->
-    <color name="car_ui_scrollbar_thumb">#99ffffff</color>
     <!-- Color of the divider views between CarUiRecyclerView items -->
     <color name="car_ui_recyclerview_divider_color">@android:color/transparent</color>
 
