@@ -13,20 +13,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+package com.android.car.ui.toolbar;
 
-package com.android.car.ui.sharedlibrary.oemapis.toolbar;
-
-/** The OEM interface of SearchCapabilities */
-public interface SearchCapabilitiesOEMV1 {
-
-    /**
-     * Returns true if the toolbar can display search result items. One example of this is when the
-     * system is configured to display search items in the IME instead of in the app.
-     */
-    boolean canShowSearchResultItems();
-
-    /**
-     * Returns true if the app is allowed to set search results view.
-     */
-    boolean canShowSearchResultsView();
+/**
+ * An enum representing the nav button in the toolbar. The nav button can also be thought of
+ * as the back button. Besides {@link #DISABLED}, all of these modes are purely aesthetic and don't
+ * affect the functionality of the nav button at all.
+ */
+public enum NavButtonMode {
+    /** A back button */
+    BACK,
+    /** A close button */
+    CLOSE,
+    /** A down button, used to indicate that the page will animate down when navigating away */
+    DOWN,
+    /** Don't show the nav button */
+    DISABLED,
 }

@@ -29,22 +29,19 @@ import com.android.car.ui.paintbooth.R;
 import com.android.car.ui.paintbooth.caruirecyclerview.RecyclerViewAdapter;
 import com.android.car.ui.recyclerview.CarUiRecyclerView;
 import com.android.car.ui.toolbar.MenuItem;
+import com.android.car.ui.toolbar.NavButtonMode;
 import com.android.car.ui.toolbar.SearchConfig;
 import com.android.car.ui.toolbar.SearchMode;
-import com.android.car.ui.toolbar.Toolbar;
 import com.android.car.ui.toolbar.ToolbarController;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
  * Activity that the custom view inflated in IME window.
  */
 public class WideScreenTestView extends AppCompatActivity implements InsetsChangedListener {
-
-    private final ArrayList<String> mData = new ArrayList<>();
-    private final List<MenuItem> mMenuItems = new ArrayList<>();
-    private final int mDataToGenerate = 100;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,10 +50,10 @@ public class WideScreenTestView extends AppCompatActivity implements InsetsChang
 
         ToolbarController toolbar = CarUi.requireToolbar(this);
         toolbar.setTitle(getTitle());
-        toolbar.setNavButtonMode(Toolbar.NavButtonMode.BACK);
+        toolbar.setNavButtonMode(NavButtonMode.BACK);
         toolbar.setLogo(R.drawable.ic_launcher);
         boolean[] isSearching = new boolean[]{false};
-        toolbar.registerOnBackListener(
+        toolbar.registerBackListener(
                 () -> {
                     if (isSearching[0]) {
                         toolbar.setSearchMode(SearchMode.DISABLED);
@@ -65,7 +62,8 @@ public class WideScreenTestView extends AppCompatActivity implements InsetsChang
                     }
                     return false;
                 });
-        mMenuItems.add(MenuItem.builder(this)
+
+        toolbar.setMenuItems(Collections.singletonList(MenuItem.builder(this)
                 .setToSearch()
                 .setOnClickListener(i -> {
                     isSearching[0] = true;
@@ -74,9 +72,8 @@ public class WideScreenTestView extends AppCompatActivity implements InsetsChang
                         toolbar.setSearchConfig(SearchConfig.builder()
                                 .setSearchResultsView(findViewById(R.id.list)).build());
                     }
-                }).build());
+                }).build()));
 
-        toolbar.setMenuItems(mMenuItems);
         CarUiRecyclerView recyclerView = findViewById(R.id.list);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
 
@@ -84,11 +81,12 @@ public class WideScreenTestView extends AppCompatActivity implements InsetsChang
         recyclerView.setAdapter(adapter);
     }
 
-    private ArrayList<String> generateSampleData() {
-        for (int i = 0; i <= mDataToGenerate; i++) {
-            mData.add(getString(R.string.test_data) + i);
+    private List<String> generateSampleData() {
+        List<String> data = new ArrayList<>();
+        for (int i = 0; i <= 100; i++) {
+            data.add(getString(R.string.test_data) + i);
         }
-        return mData;
+        return data;
     }
 
     @Override
