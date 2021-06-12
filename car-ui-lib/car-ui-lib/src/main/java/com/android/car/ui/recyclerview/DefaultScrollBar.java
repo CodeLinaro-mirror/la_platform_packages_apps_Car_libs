@@ -17,8 +17,12 @@ package com.android.car.ui.recyclerview;
 
 import static com.android.car.ui.utils.CarUiUtils.requireViewByRefId;
 
+import static java.lang.Math.max;
+import static java.lang.Math.min;
+
 import android.content.res.Resources;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.SparseArray;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,7 +32,6 @@ import android.view.animation.Interpolator;
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.recyclerview.widget.OrientationHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -58,7 +61,7 @@ class DefaultScrollBar implements ScrollBar {
 
     private final Interpolator mPaginationInterpolator = new AccelerateDecelerateInterpolator();
 
-    private final Handler mHandler = new Handler();
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     private OrientationHelper mOrientationHelper;
 
@@ -74,8 +77,8 @@ class DefaultScrollBar implements ScrollBar {
         Resources res = rv.getContext().getResources();
 
         mButtonDisabledAlpha = CarUiUtils.getFloat(res, R.dimen.car_ui_button_disabled_alpha);
-        mScrollbarThumbMinHeight = rv.getContext().getResources()
-                .getDimensionPixelSize(R.dimen.car_ui_scrollbar_min_thumb_height);
+        mScrollbarThumbMinHeight = (int) rv.getContext().getResources()
+                .getDimension(R.dimen.car_ui_scrollbar_min_thumb_height);
 
         getRecyclerView().addOnScrollListener(mRecyclerViewOnScrollListener);
         getRecyclerView().getRecycledViewPool().setMaxRecycledViews(0, 12);
@@ -243,8 +246,8 @@ class DefaultScrollBar implements ScrollBar {
      */
     private int calculateScrollThumbLength(int range, int extent) {
         // Scale the length by the available space that the thumb can fill.
-        return Math.max(Math.round(((float) extent / range) * mScrollTrack.getHeight()),
-                mScrollbarThumbMinHeight);
+        return max(Math.round(((float) extent / range) * mScrollTrack.getHeight()),
+                min(mScrollbarThumbMinHeight, mScrollTrack.getHeight()));
     }
 
     /**
@@ -505,26 +508,33 @@ class DefaultScrollBar implements ScrollBar {
             int screenSize = orientationHelper.getTotalSpace();
             int touchTargetSize = (int) getRecyclerView().getContext().getResources()
                     .getDimension(R.dimen.car_ui_touch_target_size);
-            ConstraintLayout.LayoutParams upButtonLayoutParam =
-                    (ConstraintLayout.LayoutParams) mUpButton.getLayoutParams();
+            ViewGroup.MarginLayoutParams upButtonLayoutParam =
+                    (ViewGroup.MarginLayoutParams) mUpButton.getLayoutParams();
             int upButtonMargin = upButtonLayoutParam.topMargin
                     + upButtonLayoutParam.bottomMargin;
-            ConstraintLayout.LayoutParams downButtonLayoutParam =
-                    (ConstraintLayout.LayoutParams) mDownButton.getLayoutParams();
+            ViewGroup.MarginLayoutParams downButtonLayoutParam =
+                    (ViewGroup.MarginLayoutParams) mDownButton.getLayoutParams();
             int downButtonMargin = downButtonLayoutParam.topMargin
                     + downButtonLayoutParam.bottomMargin;
             int margin = upButtonMargin + downButtonMargin;
             if (screenSize < 2 * touchTargetSize + margin) {
                 mScrollView.setVisibility(View.INVISIBLE);
             } else {
-                ConstraintLayout.LayoutParams trackLayoutParam =
-                        (ConstraintLayout.LayoutParams) mScrollTrack.getLayoutParams();
+                ViewGroup.MarginLayoutParams trackLayoutParam =
+                        (ViewGroup.MarginLayoutParams) mScrollTrack.getLayoutParams();
                 int trackMargin = trackLayoutParam.topMargin
                         + trackLayoutParam.bottomMargin;
                 margin += trackMargin;
-                if (screenSize < 3 * touchTargetSize + margin) {
+                // touchTargetSize (for up button) + touchTargetSize (for down button)
+                // + max(touchTargetSize, mScrollbarThumbMinHeight)
+                // + margin (all margins added together)
+                if (screenSize < 2 * touchTargetSize
+                        + max(touchTargetSize, mScrollbarThumbMinHeight) + margin) {
                     mScrollTrack.setVisibility(View.INVISIBLE);
                     mScrollThumb.setVisibility(View.INVISIBLE);
+                } else {
+                    mScrollTrack.setVisibility(View.VISIBLE);
+                    mScrollThumb.setVisibility(View.VISIBLE);
                 }
                 mScrollView.setVisibility(View.VISIBLE);
             }
@@ -552,8 +562,14 @@ class DefaultScrollBar implements ScrollBar {
     /**
      * Returns {@code true} if the RecyclerView is completely displaying the first item.
      */
-    boolean isAtStart() {
+    @Override
+    public boolean isAtStart() {
         return mSnapHelper.isAtStart(getRecyclerView().getLayoutManager());
+    }
+
+    @Override
+    public void setHighlightThumb(boolean highlight) {
+        mScrollThumb.setActivated(highlight);
     }
 
     /**

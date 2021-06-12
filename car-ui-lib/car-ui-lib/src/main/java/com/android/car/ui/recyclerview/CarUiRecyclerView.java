@@ -340,6 +340,12 @@ public final class CarUiRecyclerView extends RecyclerView {
         // focused.
         setDefaultFocusHighlightEnabled(false);
 
+        // If rotary scrolling is enabled, set a focus change listener to highlight the scrollbar
+        // thumb when this recycler view is focused, i.e. when no focusable descendant is visible.
+        setOnFocusChangeListener(rotaryScrollEnabled ? (v, hasFocus) -> {
+            if (mScrollBar != null) mScrollBar.setHighlightThumb(hasFocus);
+        } : null);
+
         // This view is a rotary container if it's not a scrollable container.
         if (!rotaryScrollEnabled) {
             super.setContentDescription(ROTARY_CONTAINER);
@@ -501,8 +507,9 @@ public final class CarUiRecyclerView extends RecyclerView {
     public void setPadding(int left, int top, int right, int bottom) {
         mContainerPaddingRelative = null;
         if (mScrollBarEnabled) {
+            boolean isAtStart = (mScrollBar != null && mScrollBar.isAtStart());
             super.setPadding(0, top, 0, bottom);
-            if (!mHasScrolled) {
+            if (!mHasScrolled || isAtStart) {
                 // If we haven't scrolled, and thus are still at the top of the screen,
                 // we should stay scrolled to the top after applying padding. Without this
                 // scroll, the padding will start scrolled offscreen. We need the padding
