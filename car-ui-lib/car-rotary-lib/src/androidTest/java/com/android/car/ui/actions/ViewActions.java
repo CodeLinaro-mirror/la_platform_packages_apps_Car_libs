@@ -14,19 +14,17 @@
  * limitations under the License.
  */
 
-package com.android.car.ui;
+package com.android.car.ui.actions;
 
-import android.app.Activity;
-import android.os.Bundle;
+import android.view.View;
 
-import com.android.car.ui.test.R;
+import androidx.test.espresso.ViewAction;
 
-/** An Activity used for testing {@link FocusParkingView}. */
-public class FocusParkingViewTestActivity extends Activity {
+import org.hamcrest.Matcher;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.focus_parking_view_test_activity);
+public class ViewActions {
+
+    public static ViewAction waitForView(Matcher<View> matcher, long waitTimeMillis) {
+        return new WaitForViewAction(matcher, waitTimeMillis);
     }
 }
