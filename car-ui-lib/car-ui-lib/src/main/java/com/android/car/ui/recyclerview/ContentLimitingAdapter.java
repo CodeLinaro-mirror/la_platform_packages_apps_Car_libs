@@ -278,10 +278,10 @@ public abstract class ContentLimitingAdapter<T extends RecyclerView.ViewHolder>
 
     private void autoScrollWhenRestricted() {
         int scrollToPosition = getScrollToPositionWhenRestricted();
-        if (scrollToPosition >= 0 && mRecyclerView != null) {
+        if (scrollToPosition >= 0) {
             RecyclerView.LayoutManager layoutManager = mRecyclerView.getLayoutManager();
             if (layoutManager != null) {
-                layoutManager.scrollToPosition(scrollToPosition);
+                mRecyclerView.getLayoutManager().scrollToPosition(scrollToPosition);
             }
         }
     }

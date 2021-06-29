@@ -50,10 +50,9 @@ public interface ToolbarControllerOEMV1 {
 
     /**
      * Selects a tab added to this toolbar. See
-     * {@link #setTabs(List, int)}. The tab's callback should also be called if {@code sendCallback}
-     * is true.
+     * {@link #setTabs(List, int)}.
      */
-    void selectTab(int position, boolean sendCallback);
+    void selectTab(int position);
 
     /**
      * Sets the logo to display in this toolbar. If navigation icon is being displayed, this logo

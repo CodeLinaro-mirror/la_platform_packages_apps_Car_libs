@@ -38,13 +38,10 @@ class FastScroller implements View.OnTouchListener {
 
     private float mTouchDownY = -1;
 
-    @NonNull
-    private final View mScrollTrackView;
-    @NonNull
-    private final View mScrollThumb;
-    @NonNull
-    private final RecyclerView mRecyclerView;
-    private final int mClickActionThreshold;
+    private View mScrollTrackView;
+    private View mScrollThumb;
+    private RecyclerView mRecyclerView;
+    private int mClickActionThreshold;
 
     FastScroller(@NonNull RecyclerView recyclerView, @NonNull View scrollTrackView,
             @NonNull View scrollView) {
@@ -56,7 +53,9 @@ class FastScroller implements View.OnTouchListener {
     }
 
     void enable() {
-        mScrollTrackView.setOnTouchListener(this);
+        if (mRecyclerView != null) {
+            mScrollTrackView.setOnTouchListener(this);
+        }
     }
 
     @Override

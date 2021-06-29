@@ -22,8 +22,8 @@ import java.util.List;
 
 public class FakeCursor extends AbstractCursor {
 
-    private final List<String> mRows;
-    private final String mColumnName;
+    private List<String> mRows;
+    private String mColumnName;
 
     public FakeCursor(List<String> rows, String columnName) {
         mRows = rows;
@@ -37,16 +37,12 @@ public class FakeCursor extends AbstractCursor {
 
     @Override
     public String[] getColumnNames() {
-        return new String[] { "_id", mColumnName };
+        return new String[] { mColumnName };
     }
 
     @Override
     public String getString(int column) {
-        if (column == 1) {
-            return mRows.get(getPosition());
-        }
-
-        return null;
+        return mRows.get(getPosition());
     }
 
     @Override
@@ -61,10 +57,6 @@ public class FakeCursor extends AbstractCursor {
 
     @Override
     public long getLong(int column) {
-        if (column == 0) {
-            return getPosition();
-        }
-
         return 0;
     }
 
@@ -80,6 +72,6 @@ public class FakeCursor extends AbstractCursor {
 
     @Override
     public boolean isNull(int column) {
-        return getString(column) == null;
+        return mRows.get(getPosition()) == null;
     }
 }

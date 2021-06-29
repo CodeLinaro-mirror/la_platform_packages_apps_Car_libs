@@ -134,7 +134,7 @@ public class CarUiRadioButtonListItemAdapter extends CarUiListItemAdapter {
             super(itemView);
         }
 
-        public void setOnCheckedChangeListener(@Nullable OnCheckedChangeListener listener) {
+        void setOnCheckedChangeListener(@Nullable OnCheckedChangeListener listener) {
             mListener = listener;
         }
 

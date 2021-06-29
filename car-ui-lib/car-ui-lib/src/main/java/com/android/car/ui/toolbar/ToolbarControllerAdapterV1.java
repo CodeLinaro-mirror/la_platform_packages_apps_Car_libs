@@ -28,11 +28,9 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 
-import androidx.annotation.DrawableRes;
 import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
 
 import com.android.car.ui.imewidescreen.CarUiImeSearchListItem;
 import com.android.car.ui.sharedlibrary.oemapis.toolbar.ImeSearchInterfaceOEMV1;
@@ -132,8 +130,14 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     }
 
     @Override
+    public boolean isTabsInSecondRow() {
+        Log.w(TAG, "Unsupported operation isTabsInSecondRow() called, ignoring");
+        return false;
+    }
+
+    @Override
     public void setTitle(int title) {
-        setTitle(title == 0 ? null : mContext.getString(title));
+        setTitle(mContext.getString(title));
     }
 
     @Override
@@ -148,7 +152,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setSubtitle(int title) {
-        setSubtitle(title == 0 ? null : mContext.getString(title));
+        setSubtitle(mContext.getString(title));
     }
 
     @Override
@@ -162,29 +166,13 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     }
 
     @Override
-    public void setTabs(@Nullable List<Tab> tabs) {
-        setTabs(tabs, 0);
-    }
-
-    @Override
-    public void setTabs(@Nullable List<Tab> tabs, int selectedTab) {
+    public void setTabs(List<Tab> tabs) {
         mDeprecatedTabs.clear();
-        if (tabs == null || tabs.isEmpty()) {
-            selectedTab = 0;
-        } else if (selectedTab < 0 || selectedTab >= tabs.size()) {
-            throw new IllegalArgumentException("Tab position is invalid: " + selectedTab);
-        }
-        update(mAdapterState.copy()
-                .setTabs(convertList(tabs, TabAdapterV1::new))
-                .setSelectedTab(selectedTab)
-                .build());
+        setTabsInternal(tabs);
     }
 
-    @Override
-    public List<Tab> getTabs() {
-        return Collections.unmodifiableList(mAdapterState.getTabs().stream()
-                .map(TabAdapterV1::getClientTab)
-                .collect(toList()));
+    private void setTabsInternal(List<Tab> tabs) {
+        update(mAdapterState.copy().setTabs(convertList(tabs, TabAdapterV1::new)).build());
     }
 
     @Override
@@ -220,7 +208,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
             modernTabs.add(tab.getModernTab());
         }
 
-        update(mAdapterState.copy().setTabs(convertList(modernTabs, TabAdapterV1::new)).build());
+        setTabsInternal(modernTabs);
     }
 
     @Override
@@ -238,18 +226,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
         if (position < 0 || position >= mAdapterState.getTabs().size()) {
             throw new IllegalArgumentException("Tab position is invalid: " + position);
         }
-        update(mAdapterState.copy()
-                .setSelectedTab(position)
-                .build());
-    }
-
-    @Override
-    public int getSelectedTab() {
-        int selectedTab = mAdapterState.getSelectedTab();
-        if (mAdapterState.getTabs().isEmpty() && selectedTab != -1) {
-            throw new IllegalStateException("mSelectedTab should've been -1");
-        }
-        return selectedTab;
+        update(mAdapterState.copy().setSelectedTab(position).build());
     }
 
     @Override
@@ -264,7 +241,11 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setLogo(@IdRes int resId) {
-        setLogo(getDrawable(resId));
+        if (resId == 0) {
+            setLogo(null);
+        } else {
+            setLogo(mContext.getDrawable(resId));
+        }
     }
 
     @Override
@@ -290,7 +271,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setSearchIcon(int resId) {
-        setSearchIcon(getDrawable(resId));
+        setSearchIcon(mContext.getDrawable(resId));
     }
 
     @Override
@@ -482,7 +463,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
             mOemToolbar.setTabs(newAdapterState.getTabs(), newAdapterState.getSelectedTab());
         } else if (newAdapterState.hasTabs()
                 && newAdapterState.getSelectedTab() != oldAdapterState.getSelectedTab()) {
-            mOemToolbar.selectTab(newAdapterState.getSelectedTab(), true);
+            mOemToolbar.selectTab(newAdapterState.getSelectedTab());
         }
 
         if (!Objects.equals(
@@ -494,11 +475,6 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     @Override
     public State getState() {
         return mAdapterState.getState();
-    }
-
-    @Override
-    public boolean isStateSet() {
-        return mAdapterState.isStateSet();
     }
 
     @Override
@@ -616,14 +592,6 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     @Override
     public ProgressBarController getProgressBar() {
         return mProgressBar;
-    }
-
-    private Drawable getDrawable(@DrawableRes int drawable) {
-        if (drawable == 0) {
-            return null;
-        } else {
-            return ContextCompat.getDrawable(mContext, drawable);
-        }
     }
 
     private static class ToolbarAdapterState {
@@ -855,10 +823,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
             }
 
             public Builder setTabs(
-                    @Nullable List<TabAdapterV1> tabs) {
-                if (tabs == null) {
-                    tabs = Collections.emptyList();
-                }
+                    @NonNull List<TabAdapterV1> tabs) {
                 if (!Objects.equals(tabs, mTabs)) {
                     mTabs = Collections.unmodifiableList(tabs);
                     mSelectedTab = mTabs.isEmpty() ? -1 : 0;

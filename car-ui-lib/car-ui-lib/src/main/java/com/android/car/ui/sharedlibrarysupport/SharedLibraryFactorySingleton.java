@@ -48,7 +48,7 @@ public final class SharedLibraryFactorySingleton {
 
     private static final String TAG = "carui";
     private static SharedLibraryFactory sInstance;
-    private static boolean sSharedLibEnabled = false;
+    private static boolean sSharedLibEnabled = true;
 
     /**
      * Get the {@link SharedLibraryFactory}.

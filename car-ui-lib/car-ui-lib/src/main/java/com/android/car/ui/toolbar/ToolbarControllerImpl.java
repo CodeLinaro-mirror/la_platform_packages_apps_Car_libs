@@ -188,11 +188,15 @@ public final class ToolbarControllerImpl implements ToolbarController {
     }
 
     private Drawable getDrawable(@DrawableRes int resId) {
-        if (resId == 0) {
-            return null;
-        } else {
-            return ContextCompat.getDrawable(getContext(), resId);
-        }
+        return ContextCompat.getDrawable(getContext(), resId);
+    }
+
+    /**
+     * Returns {@code true} if a two row layout in enabled for the toolbar.
+     */
+    @Override
+    public boolean isTabsInSecondRow() {
+        return mIsTabsInSecondRow;
     }
 
     /**
@@ -202,7 +206,10 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     @Override
     public void setTitle(@StringRes int title) {
-        setTitle(title == 0 ? null : getContext().getString(title));
+        String titleText = getContext().getString(title);
+        mTitleText = titleText == null ? "" : titleText;
+        asyncSetText(mTitle, mTitleText, Runnable::run);
+        update();
     }
 
     /**
@@ -223,14 +230,14 @@ public final class ToolbarControllerImpl implements ToolbarController {
         WeakReference<TextView> textViewRef = new WeakReference<>(textView);
         bgExecutor.execute(() -> {
             // background thread
-            TextView tv = textViewRef.get();
+            TextView tv = (TextView) textViewRef.get();
             if (tv == null) {
                 return;
             }
             PrecomputedText precomputedText = PrecomputedText.create(title, params);
             tv.post(() -> {
                 // UI thread
-                TextView tvUi = textViewRef.get();
+                TextView tvUi = (TextView) textViewRef.get();
                 if (tvUi == null) return;
                 try {
                     tvUi.setTextMetricsParams(precomputedText.getParams());
@@ -254,7 +261,10 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     @Override
     public void setSubtitle(@StringRes int subTitle) {
-        setSubtitle(subTitle == 0 ? null : getContext().getString(subTitle));
+        String subTitleText = getContext().getString(subTitle);
+        mSubtitleText = subTitleText;
+        asyncSetText(mSubtitle, subTitleText == null ? "" : subTitleText, Runnable::run);
+        update();
     }
 
     /**
@@ -275,28 +285,13 @@ public final class ToolbarControllerImpl implements ToolbarController {
     }
 
     @Override
-    public void setTabs(@Nullable List<Tab> tabs) {
-        setTabs(tabs, 0);
-    }
-
-    @Override
-    public void setTabs(@Nullable List<Tab> tabs, int selectedTab) {
+    public void setTabs(List<Tab> tabs) {
         mDeprecatedTabs.clear();
-        setTabsInternal(tabs, selectedTab);
+        setTabsInternal(tabs);
     }
 
-    @Override
-    public List<Tab> getTabs() {
-        return mTabLayout.getTabs();
-    }
-
-    private void setTabsInternal(@Nullable List<Tab> tabs, int selectedTab) {
-        if (tabs == null || tabs.isEmpty()) {
-            selectedTab = -1;
-        } else if (selectedTab < 0 || selectedTab >= tabs.size()) {
-            throw new IllegalArgumentException("Tab position is invalid: " + selectedTab);
-        }
-        mTabLayout.setTabs(tabs, selectedTab);
+    private void setTabsInternal(List<Tab> tabs) {
+        mTabLayout.setTabs(tabs);
         update();
     }
 
@@ -337,7 +332,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
             modernTabs.add(tab.getModernTab());
         }
 
-        setTabsInternal(modernTabs, 0);
+        setTabsInternal(modernTabs);
     }
 
     @Override
@@ -358,11 +353,6 @@ public final class ToolbarControllerImpl implements ToolbarController {
     @Override
     public void selectTab(int position) {
         mTabLayout.selectTab(position);
-    }
-
-    @Override
-    public int getSelectedTab() {
-        return mTabLayout.getSelectedTab();
     }
 
     /**
@@ -1059,14 +1049,6 @@ public final class ToolbarControllerImpl implements ToolbarController {
     @Override
     public Toolbar.State getState() {
         return mState;
-    }
-
-    /**
-     * Returns whether or not the state of the toolbar was previously set.
-     */
-    @Override
-    public boolean isStateSet() {
-        return mStateSet;
     }
 
     /**

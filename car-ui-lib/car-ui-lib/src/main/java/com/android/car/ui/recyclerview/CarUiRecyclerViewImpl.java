@@ -15,11 +15,10 @@
  */
 package com.android.car.ui.recyclerview;
 
-import static com.android.car.ui.utils.CarUiUtils.requireViewByRefId;
+import static com.android.car.ui.utils.CarUiUtils.findViewByRefId;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_CONTAINER;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_HORIZONTALLY_SCROLLABLE;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_VERTICALLY_SCROLLABLE;
-import static com.android.car.ui.utils.ViewUtils.setRotaryScrollEnabled;
 
 import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
@@ -28,6 +27,7 @@ import android.graphics.Rect;
 import android.os.Parcelable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
+import android.util.Log;
 import android.view.InputDevice;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -49,6 +49,7 @@ import com.android.car.ui.recyclerview.decorations.grid.GridOffsetItemDecoration
 import com.android.car.ui.recyclerview.decorations.linear.LinearDividerItemDecoration;
 import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecoration;
 import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecoration.OffsetPosition;
+import com.android.car.ui.utils.CarUiUtils;
 import com.android.car.ui.utils.CarUxRestrictionsUtil;
 
 import java.lang.reflect.Constructor;
@@ -223,11 +224,6 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
                     layoutStyle.getSpanCount(),
                     layoutStyle.getOrientation(),
                     layoutStyle.getReverseLayout());
-            // TODO(b/190444037): revisit usage of LayoutStyles and their casting
-            if (layoutStyle instanceof CarUiGridLayoutStyle) {
-                ((GridLayoutManager) layoutManager).setSpanSizeLookup(
-                        ((CarUiGridLayoutStyle) layoutStyle).getSpanSizeLookup());
-            }
         }
         setLayoutManager(layoutManager);
     }
@@ -276,7 +272,7 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
             int orientation = styledAttributes
                     .getInt(R.styleable.CarUiRecyclerView_android_orientation,
                             LinearLayout.VERTICAL);
-            setRotaryScrollEnabled(
+            CarUiUtils.setRotaryScrollEnabled(
                     this, /* isVertical= */ orientation == LinearLayout.VERTICAL);
         } else {
             CharSequence contentDescription = getContentDescription();
@@ -311,12 +307,6 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
         // Disable the default focus highlight. No highlight should appear when this view is
         // focused.
         setDefaultFocusHighlightEnabled(false);
-
-        // If rotary scrolling is enabled, set a focus change listener to highlight the scrollbar
-        // thumb when this recycler view is focused, i.e. when no focusable descendant is visible.
-        setOnFocusChangeListener(rotaryScrollEnabled ? (v, hasFocus) -> {
-            if (mScrollBar != null) mScrollBar.setHighlightThumb(hasFocus);
-        } : null);
 
         // This view is a rotary container if it's not a scrollable container.
         if (!rotaryScrollEnabled) {
@@ -436,30 +426,29 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        ((CarUiRecyclerViewContainer) requireViewByRefId(mContainer, R.id.car_ui_recycler_view))
+        ((CarUiRecyclerViewContainer) Objects.requireNonNull(
+                findViewByRefId(mContainer, R.id.car_ui_recycler_view)))
                 .addRecyclerView(this, params);
         parent.addView(mContainer, index);
 
-        createScrollBarFromConfig(requireViewByRefId(mContainer, R.id.car_ui_scroll_bar));
+        createScrollBarFromConfig(findViewByRefId(mContainer, R.id.car_ui_scroll_bar));
     }
 
-    private void createScrollBarFromConfig(@NonNull View scrollView) {
+    private void createScrollBarFromConfig(View scrollView) {
         Class<?> cls;
         try {
             cls = !TextUtils.isEmpty(mScrollBarClass)
                     ? getContext().getClassLoader().loadClass(mScrollBarClass)
                     : DefaultScrollBar.class;
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalArgumentException("Error loading scroll bar component: "
-                    + mScrollBarClass, e);
+        } catch (Throwable t) {
+            throw andLog("Error loading scroll bar component: " + mScrollBarClass, t);
         }
         try {
             Constructor<?> cnst = cls.getDeclaredConstructor();
             cnst.setAccessible(true);
             mScrollBar = (ScrollBar) cnst.newInstance();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalArgumentException("Error creating scroll bar component: "
-                    + mScrollBarClass, e);
+        } catch (Throwable t) {
+            throw andLog("Error creating scroll bar component: " + mScrollBarClass, t);
         }
 
         mScrollBar.initialize(this, scrollView);
@@ -485,24 +474,6 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mCarUxRestrictionsUtil.unregister(mListener);
-    }
-
-    @Override
-    public int getPaddingLeft() {
-        if (mContainerPadding != null) {
-            return mContainerPadding.left;
-        }
-
-        return super.getPaddingLeft();
-    }
-
-    @Override
-    public int getPaddingRight() {
-        if (mContainerPadding != null) {
-            return mContainerPadding.right;
-        }
-
-        return super.getPaddingRight();
     }
 
     @Override
@@ -580,6 +551,11 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
             mScrollBar.adapterChanged(adapter);
         }
         super.setAdapter(adapter);
+    }
+
+    private static RuntimeException andLog(String msg, Throwable t) {
+        Log.e(TAG, msg, t);
+        throw new RuntimeException(msg, t);
     }
 
     private class UxRestrictionChangedListener implements

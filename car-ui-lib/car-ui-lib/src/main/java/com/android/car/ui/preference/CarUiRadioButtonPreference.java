@@ -27,6 +27,7 @@ import androidx.preference.TwoStatePreference;
 
 import com.android.car.ui.R;
 import com.android.car.ui.utils.CarUiUtils;
+import com.android.car.ui.utils.ViewUtils;
 
 import java.util.function.Consumer;
 
@@ -84,7 +85,7 @@ public class CarUiRadioButtonPreference extends TwoStatePreference
                 R.id.radio_button);
         radioButton.setChecked(isChecked());
 
-        CarUiUtils.makeAllViewsUxRestricted(holder.itemView, mUxRestricted);
+        ViewUtils.makeAllViewsUxRestricted(holder.itemView, mUxRestricted);
     }
 
     @Override
