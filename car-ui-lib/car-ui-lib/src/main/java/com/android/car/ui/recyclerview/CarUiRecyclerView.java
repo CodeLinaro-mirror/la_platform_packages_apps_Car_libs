@@ -54,16 +54,19 @@ import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecora
 import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecoration.OffsetPosition;
 import com.android.car.ui.utils.CarUiUtils;
 import com.android.car.ui.utils.CarUxRestrictionsUtil;
+import com.android.car.ui.utils.ViewUtils;
 
 import java.lang.annotation.Retention;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * View that extends a {@link RecyclerView} and wraps itself into a {@link LinearLayout} which could
  * potentially include a scrollbar that has page up and down arrows. Interaction with this view is
  * similar to a {@code RecyclerView} as it takes the same adapter and the layout manager.
  */
-public final class CarUiRecyclerView extends RecyclerView {
+public final class CarUiRecyclerView extends RecyclerView implements ViewUtils.LazyLayoutView {
 
     private static final String TAG = "CarUiRecyclerView";
 
@@ -109,6 +112,9 @@ public final class CarUiRecyclerView extends RecyclerView {
     private int mBottomOffset;
 
     private boolean mHasScrolled = false;
+
+    @NonNull
+    private final Set<Runnable> mOnLayoutCompletedListeners = new HashSet<>();
 
     private OnScrollListener mOnScrollListener = new OnScrollListener() {
         @Override
@@ -236,9 +242,33 @@ public final class CarUiRecyclerView extends RecyclerView {
         // Check if a layout manager has already been set via XML
         boolean isLayoutMangerSet = getLayoutManager() != null;
         if (!isLayoutMangerSet && carUiRecyclerViewLayout == CarUiRecyclerViewLayout.LINEAR) {
-            setLayoutManager(new LinearLayoutManager(getContext()));
+            setLayoutManager(new LinearLayoutManager(getContext()) {
+                @Override
+                public void onLayoutCompleted(RecyclerView.State state) {
+                    super.onLayoutCompleted(state);
+                    // Iterate through a copied set instead of the original set because the original
+                    // set might be modified during iteration.
+                    Set<Runnable> onLayoutCompletedListeners =
+                            new HashSet<>(mOnLayoutCompletedListeners);
+                    for (Runnable runnable : onLayoutCompletedListeners) {
+                        runnable.run();
+                    }
+                }
+            });
         } else if (!isLayoutMangerSet && carUiRecyclerViewLayout == CarUiRecyclerViewLayout.GRID) {
-            setLayoutManager(new GridLayoutManager(getContext(), mNumOfColumns));
+            setLayoutManager(new GridLayoutManager(getContext(), mNumOfColumns) {
+                @Override
+                public void onLayoutCompleted(RecyclerView.State state) {
+                    super.onLayoutCompleted(state);
+                    // Iterate through a copied set instead of the original set because the original
+                    // set might be modified during iteration.
+                    Set<Runnable> onLayoutCompletedListeners =
+                            new HashSet<>(mOnLayoutCompletedListeners);
+                    for (Runnable runnable : onLayoutCompletedListeners) {
+                        runnable.run();
+                    }
+                }
+            });
         }
         addOnScrollListener(mOnScrollListener);
 
@@ -366,6 +396,32 @@ public final class CarUiRecyclerView extends RecyclerView {
         super.requestLayout();
         if (mScrollBar != null) {
             mScrollBar.requestLayout();
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Note that this method will never return true if this view has no items in it's adapter. This
+     * is fine since an RecyclerView with empty items is not able to restore focus inside it.
+     */
+    @Override
+    public boolean isLayoutCompleted() {
+        RecyclerView.Adapter adapter = getAdapter();
+        return adapter != null && adapter.getItemCount() > 0 && !isComputingLayout();
+    }
+
+    @Override
+    public void addOnLayoutCompleteListener(@Nullable Runnable runnable) {
+        if (runnable != null) {
+            mOnLayoutCompletedListeners.add(runnable);
+        }
+    }
+
+    @Override
+    public void removeOnLayoutCompleteListener(@Nullable Runnable runnable) {
+        if (runnable != null) {
+            mOnLayoutCompletedListeners.remove(runnable);
         }
     }
 
