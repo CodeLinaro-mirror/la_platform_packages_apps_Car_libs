@@ -28,12 +28,14 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 
 import com.android.car.ui.imewidescreen.CarUiImeSearchListItem;
-import com.android.car.ui.sharedlibrary.oemapis.toolbar.SearchCapabilitiesOEMV1;
+import com.android.car.ui.sharedlibrary.oemapis.toolbar.ImeSearchInterfaceOEMV1;
 import com.android.car.ui.sharedlibrary.oemapis.toolbar.ToolbarControllerOEMV1;
 import com.android.car.ui.toolbar.Toolbar.OnBackListener;
 import com.android.car.ui.toolbar.Toolbar.OnSearchCompletedListener;
@@ -74,9 +76,11 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     private final Set<Runnable> mSearchCompletedListeners = new HashSet<>();
     private final ProgressBarControllerAdapterV1 mProgressBar;
     private String mSearchHint;
-    private SearchConfig.SearchConfigBuilder mSearchConfigBuilder;
+    private final SearchConfig.SearchConfigBuilder mSearchConfigBuilder;
     private List<MenuItem> mClientMenuItems = Collections.emptyList();
     private final List<DeprecatedTabWrapper> mDeprecatedTabs = new ArrayList<>();
+    private final SearchWidescreenController mSearchWidescreenController;
+    private final boolean mSupportsImeSearch;
 
     public ToolbarControllerAdapterV1(
             @NonNull Context context,
@@ -86,6 +90,15 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
         mContext = context;
         mSearchConfigBuilder = SearchConfig.builder();
         Activity activity = CarUiUtils.getActivity(mContext);
+
+        mSearchWidescreenController = new SearchWidescreenController(context);
+        ImeSearchInterfaceOEMV1 imeSearchInterface = mOemToolbar.getImeSearchInterface();
+        mSupportsImeSearch = imeSearchInterface != null;
+        if (imeSearchInterface != null) {
+            imeSearchInterface.setOnPrivateImeCommandListener(
+                    mSearchWidescreenController.getOnPrivateImeCommandListener());
+            imeSearchInterface.setSearchTextViewConsumer(mSearchWidescreenController::setTextView);
+        }
 
         oemToolbar.setBackListener(() -> {
             boolean handled = false;
@@ -119,14 +132,8 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     }
 
     @Override
-    public boolean isTabsInSecondRow() {
-        Log.w(TAG, "Unsupported operation isTabsInSecondRow() called, ignoring");
-        return false;
-    }
-
-    @Override
     public void setTitle(int title) {
-        setTitle(mContext.getString(title));
+        setTitle(title == 0 ? null : mContext.getString(title));
     }
 
     @Override
@@ -141,7 +148,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setSubtitle(int title) {
-        setSubtitle(mContext.getString(title));
+        setSubtitle(title == 0 ? null : mContext.getString(title));
     }
 
     @Override
@@ -230,11 +237,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setLogo(@IdRes int resId) {
-        if (resId == 0) {
-            setLogo(null);
-        } else {
-            setLogo(mContext.getDrawable(resId));
-        }
+        setLogo(getDrawable(resId));
     }
 
     @Override
@@ -260,7 +263,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setSearchIcon(int resId) {
-        setSearchIcon(mContext.getDrawable(resId));
+        setSearchIcon(getDrawable(resId));
     }
 
     @Override
@@ -467,6 +470,11 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     }
 
     @Override
+    public boolean isStateSet() {
+        return mAdapterState.isStateSet();
+    }
+
+    @Override
     public void registerOnTabSelectedListener(OnTabSelectedListener listener) {
         mOnTabSelectedListeners.add(listener);
     }
@@ -498,18 +506,16 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
 
     @Override
     public void setSearchConfig(SearchConfig searchConfig) {
-        mOemToolbar.setSearchConfig(new SearchConfigAdapterV1(searchConfig));
+        mSearchWidescreenController.setSearchConfig(searchConfig);
     }
 
     @Override
     public SearchCapabilities getSearchCapabilities() {
-        SearchCapabilitiesOEMV1 searchCapabilitiesOEMV1 = mOemToolbar.getSearchCapabilities();
-        return SearchCapabilities.builder()
-                .setCanShowSearchResultItems(searchCapabilitiesOEMV1 != null
-                        && searchCapabilitiesOEMV1.canShowSearchResultItems())
-                .setCanShowSearchResultsView(searchCapabilitiesOEMV1 != null
-                        && searchCapabilitiesOEMV1.canShowSearchResultsView())
-                .build();
+        if (!mSupportsImeSearch) {
+            return SearchCapabilities.builder().build();
+        } else {
+            return mSearchWidescreenController.getSearchCapabilities();
+        }
     }
 
     @Override
@@ -583,6 +589,14 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     @Override
     public ProgressBarController getProgressBar() {
         return mProgressBar;
+    }
+
+    private Drawable getDrawable(@DrawableRes int drawable) {
+        if (drawable == 0) {
+            return null;
+        } else {
+            return ContextCompat.getDrawable(mContext, drawable);
+        }
     }
 
     private static class ToolbarAdapterState {

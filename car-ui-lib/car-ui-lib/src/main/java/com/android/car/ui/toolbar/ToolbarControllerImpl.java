@@ -21,14 +21,12 @@ import static android.view.View.INVISIBLE;
 import static android.view.View.VISIBLE;
 
 import static com.android.car.ui.utils.CarUiUtils.findViewByRefId;
-import static com.android.car.ui.utils.CarUiUtils.getBooleanSystemProperty;
 import static com.android.car.ui.utils.CarUiUtils.requireViewByRefId;
 
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.text.PrecomputedText;
 import android.text.TextUtils;
 import android.util.Log;
@@ -55,7 +53,6 @@ import com.android.car.ui.utils.CarUiUtils;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -186,38 +183,16 @@ public final class ToolbarControllerImpl implements ToolbarController {
         mOverflowAdapter = new CarUiListItemAdapter(mUiOverflowItems);
     }
 
-    /**
-     * Returns whether or not system is running in a wide screen mode.
-     */
-    boolean isWideScreenMode(Context context) {
-        return getBooleanSystemProperty(context.getResources(),
-                R.string.car_ui_ime_wide_screen_system_property_name, false)
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
-    }
-
-    /**
-     * Return the list of package names allowed to hide the content area in wide screen IME.
-     */
-    private List<String> allowPackageList(Context context) {
-        String[] packages = context.getResources()
-                .getStringArray(R.array.car_ui_ime_wide_screen_allowed_package_list);
-        return Arrays.asList(packages);
-    }
-
     private Context getContext() {
         return mContext;
     }
 
     private Drawable getDrawable(@DrawableRes int resId) {
-        return ContextCompat.getDrawable(getContext(), resId);
-    }
-
-    /**
-     * Returns {@code true} if a two row layout in enabled for the toolbar.
-     */
-    @Override
-    public boolean isTabsInSecondRow() {
-        return mIsTabsInSecondRow;
+        if (resId == 0) {
+            return null;
+        } else {
+            return ContextCompat.getDrawable(getContext(), resId);
+        }
     }
 
     /**
@@ -227,10 +202,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     @Override
     public void setTitle(@StringRes int title) {
-        String titleText = getContext().getString(title);
-        mTitleText = titleText == null ? "" : titleText;
-        asyncSetText(mTitle, mTitleText, Runnable::run);
-        update();
+        setTitle(title == 0 ? null : getContext().getString(title));
     }
 
     /**
@@ -251,14 +223,14 @@ public final class ToolbarControllerImpl implements ToolbarController {
         WeakReference<TextView> textViewRef = new WeakReference<>(textView);
         bgExecutor.execute(() -> {
             // background thread
-            TextView tv = (TextView) textViewRef.get();
+            TextView tv = textViewRef.get();
             if (tv == null) {
                 return;
             }
             PrecomputedText precomputedText = PrecomputedText.create(title, params);
             tv.post(() -> {
                 // UI thread
-                TextView tvUi = (TextView) textViewRef.get();
+                TextView tvUi = textViewRef.get();
                 if (tvUi == null) return;
                 try {
                     tvUi.setTextMetricsParams(precomputedText.getParams());
@@ -282,10 +254,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     @Override
     public void setSubtitle(@StringRes int subTitle) {
-        String subTitleText = getContext().getString(subTitle);
-        mSubtitleText = subTitleText;
-        asyncSetText(mSubtitle, subTitleText == null ? "" : subTitleText, Runnable::run);
-        update();
+        setSubtitle(subTitle == 0 ? null : getContext().getString(subTitle));
     }
 
     /**
@@ -992,10 +961,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
                 ViewGroup.LayoutParams.MATCH_PARENT);
         mSearchViewContainer.addView(searchView, layoutParams);
 
-        if (isWideScreenMode(mContext)) {
-            searchView.installWindowInsetsListener(mSearchViewContainer);
-            searchView.setSearchConfig(mSearchConfigForWidescreen, getSearchCapabilities());
-        }
+        searchView.setSearchConfig(mSearchConfigForWidescreen);
 
         mSearchView = searchView;
     }
@@ -1024,7 +990,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
     }
 
     @Override
-    public void setSearchResultsInputViewIcon(Drawable drawable) {
+    public void setSearchResultsInputViewIcon(@NonNull Drawable drawable) {
         setSearchConfig(mSearchConfigBuilder.setSearchResultsInputViewIcon(drawable).build());
     }
 
@@ -1048,23 +1014,13 @@ public final class ToolbarControllerImpl implements ToolbarController {
     public void setSearchConfig(SearchConfig searchConfig) {
         mSearchConfigForWidescreen = searchConfig;
         if (mSearchView != null) {
-            mSearchView.setSearchConfig(mSearchConfigForWidescreen, getSearchCapabilities());
+            mSearchView.setSearchConfig(mSearchConfigForWidescreen);
         }
     }
 
     @Override
     public SearchCapabilities getSearchCapabilities() {
-        boolean allowAppsToHideContentArea = mContext.getResources().getBoolean(
-                R.bool.car_ui_ime_wide_screen_allow_app_hide_content_area);
-
-        boolean canShowSearchResultsView = isWideScreenMode(mContext)
-                && (allowPackageList(mContext).contains(mContext.getPackageName())
-                || allowAppsToHideContentArea);
-
-        return SearchCapabilities.builder()
-                .setCanShowSearchResultsView(canShowSearchResultsView)
-                .setCanShowSearchResultItems(isWideScreenMode(mContext))
-                .build();
+        return SearchWidescreenController.getSearchCapabilities(mContext);
     }
 
     @Override
@@ -1083,6 +1039,14 @@ public final class ToolbarControllerImpl implements ToolbarController {
     @Override
     public Toolbar.State getState() {
         return mState;
+    }
+
+    /**
+     * Returns whether or not the state of the toolbar was previously set.
+     */
+    @Override
+    public boolean isStateSet() {
+        return mStateSet;
     }
 
     /**
