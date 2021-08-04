@@ -15,10 +15,12 @@
  */
 package com.android.car.ui.recyclerview;
 
-import static com.android.car.ui.utils.CarUiUtils.findViewByRefId;
+import static com.android.car.ui.utils.CarUiUtils.requireViewByRefId;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_CONTAINER;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_HORIZONTALLY_SCROLLABLE;
 import static com.android.car.ui.utils.RotaryConstants.ROTARY_VERTICALLY_SCROLLABLE;
+import static com.android.car.ui.utils.ViewUtils.LazyLayoutView;
+import static com.android.car.ui.utils.ViewUtils.setRotaryScrollEnabled;
 
 import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
@@ -48,18 +50,19 @@ import com.android.car.ui.recyclerview.decorations.grid.GridOffsetItemDecoration
 import com.android.car.ui.recyclerview.decorations.linear.LinearDividerItemDecoration;
 import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecoration;
 import com.android.car.ui.recyclerview.decorations.linear.LinearOffsetItemDecoration.OffsetPosition;
-import com.android.car.ui.utils.CarUiUtils;
 import com.android.car.ui.utils.CarUxRestrictionsUtil;
 
 import java.lang.reflect.Constructor;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * View that extends a {@link RecyclerView} and wraps itself into a {@link LinearLayout} which could
  * potentially include a scrollbar that has page up and down arrows. Interaction with this view is
  * similar to a {@code RecyclerView} as it takes the same adapter and the layout manager.
  */
-public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
+public final class CarUiRecyclerViewImpl extends CarUiRecyclerView implements LazyLayoutView {
 
     private static final String TAG = "CarUiRecyclerView";
 
@@ -105,6 +108,9 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
     private boolean mEnableDividers;
 
     private boolean mHasScrolled = false;
+
+    @NonNull
+    private final Set<Runnable> mOnLayoutCompletedListeners = new HashSet<>();
 
     private OnScrollListener mOnScrollListener = new OnScrollListener() {
         @Override
@@ -179,10 +185,34 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
         boolean isLayoutMangerSet = getLayoutManager() != null;
         if (!isLayoutMangerSet && carUiRecyclerViewLayout
                 == CarUiRecyclerView.CarUiRecyclerViewLayout.LINEAR) {
-            setLayoutManager(new LinearLayoutManager(getContext()));
+            setLayoutManager(new LinearLayoutManager(getContext()) {
+                @Override
+                public void onLayoutCompleted(RecyclerView.State state) {
+                    super.onLayoutCompleted(state);
+                    // Iterate through a copied set instead of the original set because the original
+                    // set might be modified during iteration.
+                    Set<Runnable> onLayoutCompletedListeners =
+                        new HashSet<>(mOnLayoutCompletedListeners);
+                    for (Runnable runnable : onLayoutCompletedListeners) {
+                        runnable.run();
+                    }
+                }
+            });
         } else if (!isLayoutMangerSet && carUiRecyclerViewLayout
                 == CarUiRecyclerView.CarUiRecyclerViewLayout.GRID) {
-            setLayoutManager(new GridLayoutManager(getContext(), mNumOfColumns));
+            setLayoutManager(new GridLayoutManager(getContext(), mNumOfColumns) {
+                @Override
+                public void onLayoutCompleted(RecyclerView.State state) {
+                    super.onLayoutCompleted(state);
+                    // Iterate through a copied set instead of the original set because the original
+                    // set might be modified during iteration.
+                    Set<Runnable> onLayoutCompletedListeners =
+                        new HashSet<>(mOnLayoutCompletedListeners);
+                    for (Runnable runnable : onLayoutCompletedListeners) {
+                        runnable.run();
+                    }
+                }
+            });
         }
         addOnScrollListener(mOnScrollListener);
 
@@ -217,16 +247,69 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
         if (layoutStyle.getLayoutType() == CarUiRecyclerViewLayout.LINEAR) {
             layoutManager = new LinearLayoutManager(getContext(),
                     layoutStyle.getOrientation(),
-                    layoutStyle.getReverseLayout());
+                    layoutStyle.getReverseLayout()) {
+                @Override
+                public void onLayoutCompleted(RecyclerView.State state) {
+                    super.onLayoutCompleted(state);
+                    // Iterate through a copied set instead of the original set because the original
+                    // set might be modified during iteration.
+                    Set<Runnable> onLayoutCompletedListeners =
+                        new HashSet<>(mOnLayoutCompletedListeners);
+                    for (Runnable runnable : onLayoutCompletedListeners) {
+                        runnable.run();
+                    }
+                }
+            };
         } else {
             layoutManager = new GridLayoutManager(getContext(),
                     layoutStyle.getSpanCount(),
                     layoutStyle.getOrientation(),
-                    layoutStyle.getReverseLayout());
-            ((GridLayoutManager) layoutManager).setSpanSizeLookup(
-                    ((CarUiGridLayoutStyle) layoutStyle).getSpanSizeLookup());
+                    layoutStyle.getReverseLayout()) {
+                @Override
+                public void onLayoutCompleted(RecyclerView.State state) {
+                    super.onLayoutCompleted(state);
+                    // Iterate through a copied set instead of the original set because the original
+                    // set might be modified during iteration.
+                    Set<Runnable> onLayoutCompletedListeners =
+                        new HashSet<>(mOnLayoutCompletedListeners);
+                    for (Runnable runnable : onLayoutCompletedListeners) {
+                        runnable.run();
+                    }
+                }
+            };
+            // TODO(b/190444037): revisit usage of LayoutStyles and their casting
+            if (layoutStyle instanceof CarUiGridLayoutStyle) {
+                ((GridLayoutManager) layoutManager).setSpanSizeLookup(
+                        ((CarUiGridLayoutStyle) layoutStyle).getSpanSizeLookup());
+            }
         }
         setLayoutManager(layoutManager);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Note that this method will never return true if this view has no items in it's adapter. This
+     * is fine since an RecyclerView with empty items is not able to restore focus inside it.
+     */
+    @Override
+    public boolean isLayoutCompleted() {
+        RecyclerView.Adapter adapter = getAdapter();
+        return adapter != null && adapter.getItemCount() > 0 && !isComputingLayout();
+    }
+
+    @Override
+    public void addOnLayoutCompleteListener(@Nullable Runnable runnable) {
+        if (runnable != null) {
+            mOnLayoutCompletedListeners.add(runnable);
+        }
+    }
+
+    @Override
+    public void removeOnLayoutCompleteListener(@Nullable Runnable runnable) {
+        if (runnable != null) {
+            mOnLayoutCompletedListeners.remove(runnable);
+        }
     }
 
     @Override
@@ -273,7 +356,7 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
             int orientation = styledAttributes
                     .getInt(R.styleable.CarUiRecyclerView_android_orientation,
                             LinearLayout.VERTICAL);
-            CarUiUtils.setRotaryScrollEnabled(
+            setRotaryScrollEnabled(
                     this, /* isVertical= */ orientation == LinearLayout.VERTICAL);
         } else {
             CharSequence contentDescription = getContentDescription();
@@ -308,6 +391,12 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
         // Disable the default focus highlight. No highlight should appear when this view is
         // focused.
         setDefaultFocusHighlightEnabled(false);
+
+        // If rotary scrolling is enabled, set a focus change listener to highlight the scrollbar
+        // thumb when this recycler view is focused, i.e. when no focusable descendant is visible.
+        setOnFocusChangeListener(rotaryScrollEnabled ? (v, hasFocus) -> {
+            if (mScrollBar != null) mScrollBar.setHighlightThumb(hasFocus);
+        } : null);
 
         // This view is a rotary container if it's not a scrollable container.
         if (!rotaryScrollEnabled) {
@@ -427,15 +516,14 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        ((CarUiRecyclerViewContainer) Objects.requireNonNull(
-                findViewByRefId(mContainer, R.id.car_ui_recycler_view)))
+        ((CarUiRecyclerViewContainer) requireViewByRefId(mContainer, R.id.car_ui_recycler_view))
                 .addRecyclerView(this, params);
         parent.addView(mContainer, index);
 
-        createScrollBarFromConfig(findViewByRefId(mContainer, R.id.car_ui_scroll_bar));
+        createScrollBarFromConfig(requireViewByRefId(mContainer, R.id.car_ui_scroll_bar));
     }
 
-    private void createScrollBarFromConfig(View scrollView) {
+    private void createScrollBarFromConfig(@NonNull View scrollView) {
         Class<?> cls;
         try {
             cls = !TextUtils.isEmpty(mScrollBarClass)
@@ -477,6 +565,24 @@ public final class CarUiRecyclerViewImpl extends CarUiRecyclerView {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mCarUxRestrictionsUtil.unregister(mListener);
+    }
+
+    @Override
+    public int getPaddingLeft() {
+        if (mContainerPadding != null) {
+            return mContainerPadding.left;
+        }
+
+        return super.getPaddingLeft();
+    }
+
+    @Override
+    public int getPaddingRight() {
+        if (mContainerPadding != null) {
+            return mContainerPadding.right;
+        }
+
+        return super.getPaddingRight();
     }
 
     @Override

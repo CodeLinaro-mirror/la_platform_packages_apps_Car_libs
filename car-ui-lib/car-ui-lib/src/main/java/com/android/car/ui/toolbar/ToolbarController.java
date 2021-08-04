@@ -80,15 +80,32 @@ public interface ToolbarController {
 
     /**
      * Sets the tabs to display.
+     *
      * @param tabs A list of {@link Tab}
+     * @see #setTabs(List, int)
      */
-    void setTabs(List<Tab> tabs);
+    void setTabs(@Nullable List<Tab> tabs);
+
+    /**
+     * Sets the tabs to display. This version will also take the index of a tab to start selected.
+     * This will not cause a callback to the tab's selected listener, unlike using
+     * {@link #setTabs(List)} followed by {@link #selectTab(int)}.
+     *
+     * @param tabs A list of {@link Tab}
+     * @param selectedTab The index of the tab to be initially selected
+     */
+    void setTabs(@Nullable List<Tab> tabs, int selectedTab);
+
+    /**
+     * Gets the list of tabs being displayed. The returned list will be unmodifiable.
+     */
+    List<Tab> getTabs();
 
     /**
      * Gets the number of tabs in the toolbar. The tabs can be retrieved using
      * {@link #getTab(int)}.
      *
-     * @deprecated No equivalent function. Maintain a local count of tabs if needed.
+     * @deprecated Use {@link #getTabs getTabs().size()} instead.
      */
     @Deprecated
     int getTabCount();
@@ -96,8 +113,7 @@ public interface ToolbarController {
     /**
      * Gets the index of the tab.
      *
-     * @deprecated No equivalent replacement. Search for the tab in a locally maintained list
-     * if necessary.
+     * @deprecated Use {@link #getTabs getTabs().indexOf(tab)} instead.
      */
     @Deprecated
     int getTabPosition(TabLayout.Tab tab);
@@ -124,16 +140,23 @@ public interface ToolbarController {
      * Gets a tab added to this toolbar. See
      * {@link #addTab(TabLayout.Tab)}.
      *
-     * @deprecated No equivalent function. Maintain local references to tab objects if needed.
+     * @deprecated Use {@link #getTabs getTabs().get(position)} instead.
      */
     @Deprecated
     TabLayout.Tab getTab(int position);
 
     /**
-     * Selects a tab added to this toolbar. See
-     * {@link #addTab(TabLayout.Tab)}.
+     * Selects a tab added to this toolbar.
+     *
+     * @see #setTabs(List)
      */
     void selectTab(int position);
+
+    /**
+     * Returns the index of the currently selected tab. If there are no tabs, this method returns
+     * -1.
+     */
+    int getSelectedTab();
 
     /**
      * Sets whether or not tabs should also be shown in the SUBPAGE {@link Toolbar.State}.

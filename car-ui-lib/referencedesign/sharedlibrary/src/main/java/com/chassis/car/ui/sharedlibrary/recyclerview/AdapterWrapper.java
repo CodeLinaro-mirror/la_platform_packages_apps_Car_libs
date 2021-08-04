@@ -82,7 +82,7 @@ public final class AdapterWrapper extends RecyclerView.Adapter<ViewHolderWrapper
     }
 
     private void updateStateRestorationPolicy() {
-        switch (mAdapter.getStateRestorationPolicy()) {
+        switch (mAdapter.getStateRestorationPolicyInt()) {
             case 2:
                 AdapterWrapper.super.setStateRestorationPolicy(
                         RecyclerView.Adapter.StateRestorationPolicy.PREVENT);

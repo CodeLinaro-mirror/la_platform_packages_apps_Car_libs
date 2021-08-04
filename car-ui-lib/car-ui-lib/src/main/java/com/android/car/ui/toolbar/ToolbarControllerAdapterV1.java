@@ -162,13 +162,29 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
     }
 
     @Override
-    public void setTabs(List<Tab> tabs) {
-        mDeprecatedTabs.clear();
-        setTabsInternal(tabs);
+    public void setTabs(@Nullable List<Tab> tabs) {
+        setTabs(tabs, 0);
     }
 
-    private void setTabsInternal(List<Tab> tabs) {
-        update(mAdapterState.copy().setTabs(convertList(tabs, TabAdapterV1::new)).build());
+    @Override
+    public void setTabs(@Nullable List<Tab> tabs, int selectedTab) {
+        mDeprecatedTabs.clear();
+        if (tabs == null || tabs.isEmpty()) {
+            selectedTab = 0;
+        } else if (selectedTab < 0 || selectedTab >= tabs.size()) {
+            throw new IllegalArgumentException("Tab position is invalid: " + selectedTab);
+        }
+        update(mAdapterState.copy()
+                .setTabs(convertList(tabs, TabAdapterV1::new))
+                .setSelectedTab(selectedTab)
+                .build());
+    }
+
+    @Override
+    public List<Tab> getTabs() {
+        return Collections.unmodifiableList(mAdapterState.getTabs().stream()
+                .map(TabAdapterV1::getClientTab)
+                .collect(toList()));
     }
 
     @Override
@@ -204,7 +220,7 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
             modernTabs.add(tab.getModernTab());
         }
 
-        setTabsInternal(modernTabs);
+        update(mAdapterState.copy().setTabs(convertList(modernTabs, TabAdapterV1::new)).build());
     }
 
     @Override
@@ -222,7 +238,18 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
         if (position < 0 || position >= mAdapterState.getTabs().size()) {
             throw new IllegalArgumentException("Tab position is invalid: " + position);
         }
-        update(mAdapterState.copy().setSelectedTab(position).build());
+        update(mAdapterState.copy()
+                .setSelectedTab(position)
+                .build());
+    }
+
+    @Override
+    public int getSelectedTab() {
+        int selectedTab = mAdapterState.getSelectedTab();
+        if (mAdapterState.getTabs().isEmpty() && selectedTab != -1) {
+            throw new IllegalStateException("mSelectedTab should've been -1");
+        }
+        return selectedTab;
     }
 
     @Override
@@ -448,14 +475,22 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
         boolean gainingTabs = newAdapterState.hasTabs() && !oldAdapterState.hasTabs();
         boolean losingTabs = !newAdapterState.hasTabs() && oldAdapterState.hasTabs();
         if (gainingTabs) {
-            mOemToolbar.setTabs(newAdapterState.getTabs(), newAdapterState.getSelectedTab());
+            mOemToolbar.setTabs(newAdapterState.getTabs()
+                    .stream()
+                    .map(TabAdapterV1::getSharedLibraryTab)
+                    .collect(toList()),
+                    newAdapterState.getSelectedTab());
         } else if (losingTabs) {
             mOemToolbar.setTabs(Collections.emptyList(), -1);
         } else if (newAdapterState.hasTabs() && newAdapterState.getTabsDirty()) {
-            mOemToolbar.setTabs(newAdapterState.getTabs(), newAdapterState.getSelectedTab());
+            mOemToolbar.setTabs(newAdapterState.getTabs()
+                            .stream()
+                            .map(TabAdapterV1::getSharedLibraryTab)
+                            .collect(toList()),
+                    newAdapterState.getSelectedTab());
         } else if (newAdapterState.hasTabs()
                 && newAdapterState.getSelectedTab() != oldAdapterState.getSelectedTab()) {
-            mOemToolbar.selectTab(newAdapterState.getSelectedTab());
+            mOemToolbar.selectTab(newAdapterState.getSelectedTab(), true);
         }
 
         if (!Objects.equals(
@@ -828,7 +863,10 @@ public final class ToolbarControllerAdapterV1 implements ToolbarController {
             }
 
             public Builder setTabs(
-                    @NonNull List<TabAdapterV1> tabs) {
+                    @Nullable List<TabAdapterV1> tabs) {
+                if (tabs == null) {
+                    tabs = Collections.emptyList();
+                }
                 if (!Objects.equals(tabs, mTabs)) {
                     mTabs = Collections.unmodifiableList(tabs);
                     mSelectedTab = mTabs.isEmpty() ? -1 : 0;
