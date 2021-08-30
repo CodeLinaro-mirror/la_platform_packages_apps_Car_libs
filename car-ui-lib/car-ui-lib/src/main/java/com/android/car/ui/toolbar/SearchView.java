@@ -22,6 +22,7 @@ import static com.android.car.ui.core.SearchResultsProvider.SEARCH_RESULTS_PROVI
 import static com.android.car.ui.core.SearchResultsProvider.SEARCH_RESULTS_TABLE_NAME;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.CONTENT_AREA_SURFACE_PACKAGE;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.WIDE_SCREEN_ACTION;
+import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.WIDE_SCREEN_EXTRACTED_TEXT_ICON;
 import static com.android.car.ui.imewidescreen.CarUiImeWideScreenController.WIDE_SCREEN_SEARCH_RESULTS;
 import static com.android.car.ui.utils.CarUiUtils.requireViewByRefId;
 
@@ -48,13 +49,14 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.SurfaceControlViewHost;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.constraintlayout.widget.ConstraintLayout;
 
 import com.android.car.ui.R;
@@ -62,6 +64,8 @@ import com.android.car.ui.core.SearchResultsProvider;
 import com.android.car.ui.imewidescreen.CarUiImeSearchListItem;
 import com.android.car.ui.recyclerview.CarUiContentListItem;
 import com.android.car.ui.recyclerview.CarUiListItem;
+import com.android.car.ui.recyclerview.CarUiRecyclerView;
+import com.android.car.ui.utils.CarUiUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -74,6 +78,7 @@ import java.util.Set;
  * A search view used by {@link Toolbar}.
  */
 public class SearchView extends ConstraintLayout {
+
     private final InputMethodManager mInputMethodManager;
     private final ImageView mIcon;
     private final EditText mSearchText;
@@ -81,11 +86,15 @@ public class SearchView extends ConstraintLayout {
     private final int mStartPaddingWithoutIcon;
     private final int mStartPadding;
     private final int mEndPadding;
-    @Nullable
-    private View mWideScreenImeContentAreaView;
+    private View mContentView;
+    private View mOriginalView;
+    private View mParent;
+    private ViewGroup.LayoutParams mLayoutParams;
+    private boolean mIsImeWidescreenViewSet;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     private SurfaceControlViewHost mSurfaceControlViewHost;
+    private FrameLayout mWideScreenImeContentAreaViewContainer;
     private Uri mContentUri;
     private int mSurfaceHeight;
     private int mSurfaceWidth;
@@ -193,29 +202,97 @@ public class SearchView extends ConstraintLayout {
         }
 
         searchContainer.getRootView().setOnApplyWindowInsetsListener((v, insets) -> {
+
             if (insets.isVisible(ime())) {
+                if (!mIsImeWidescreenViewSet && mContentView != null) {
+                    // When the IME first time opens after the setViewToImeWideScreenSurface(View)
+                    // call, setup a container and attach the view to the IME surface.
+                    // When the IME is closed and opened again by clicking on the EditText, we
+                    // also need to reset the container as the previous instance would be
+                    // attached to the surface and we cannot detach it. It will be removed
+                    // automatically by GC.
+                    mWideScreenImeContentAreaViewContainer = new FrameLayout(getContext());
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT);
+                    ViewGroup parent = (ViewGroup) mContentView.getParent();
+                    if (parent != null) {
+                        parent.removeView(mContentView);
+                    }
+
+                    if (mOriginalView instanceof CarUiRecyclerView) {
+                        // We need to use a negative layout margin to have the list take the full
+                        // content area.
+                        params.topMargin = -mOriginalView.getPaddingTop();
+                        params.bottomMargin = -mOriginalView.getPaddingBottom();
+                        params.leftMargin = -mOriginalView.getPaddingLeft();
+                        params.rightMargin = -mOriginalView.getPaddingRight();
+                    }
+                    mWideScreenImeContentAreaViewContainer.addView(mContentView, params);
+                }
+
                 displaySearchWideScreen();
                 mHandler.post(() -> {
-                    if (mSurfaceControlViewHost != null && mWideScreenImeContentAreaView != null
+                    if (mSurfaceControlViewHost != null
+                            && mWideScreenImeContentAreaViewContainer != null
                             && mSurfaceControlViewHost.getView() == null) {
+                        // set the container with app's view into the Surface view.
+                        mIsImeWidescreenViewSet = true;
                         mSurfaceControlViewHost.setView(
-                                mWideScreenImeContentAreaView, mSurfaceWidth, mSurfaceHeight);
+                                mWideScreenImeContentAreaViewContainer, mSurfaceWidth,
+                                mSurfaceHeight);
                     }
                 });
+            } else {
+                removeView();
+                mIsImeWidescreenViewSet = false;
             }
             return v.onApplyWindowInsets(insets);
         });
     }
 
+    /**
+     * Remove the app's view from the container and attach it back to its original parent.
+     */
+    private void removeView() {
+        if (mWideScreenImeContentAreaViewContainer != null && mParent != null) {
+            mHandler.post(() -> {
+                ViewGroup parent = (ViewGroup) mContentView.getParent();
+                if (parent != null) {
+                    parent.removeView(mContentView);
+                }
+                ((ViewGroup) mParent).addView(mContentView, mLayoutParams);
+                mParent.requestLayout();
+            });
+        }
+    }
+
+    void setSearchResultsInputViewIcon(Drawable drawable) {
+        Bitmap bitmap = CarUiUtils.drawableToBitmap(drawable);
+        byte[] byteArray = bitmapToByteArray(bitmap);
+
+        Bundle bundle = new Bundle();
+        bundle.putByteArray(WIDE_SCREEN_EXTRACTED_TEXT_ICON, byteArray);
+        mInputMethodManager.sendAppPrivateCommand(mSearchText, WIDE_SCREEN_ACTION, bundle);
+    }
+
     void setViewToImeWideScreenSurface(View view) {
-        if (view == null && mSurfaceControlViewHost != null) {
-            mSurfaceControlViewHost.release();
+        if (view == null) {
+            mWideScreenImeContentAreaViewContainer = null;
+            return;
         }
 
-        if (view != null && view.getParent() != null) {
-            throw new IllegalStateException("view should not have a parent");
+        mOriginalView = view;
+
+        if (view instanceof CarUiRecyclerView) {
+            mContentView = ((CarUiRecyclerView) view).getContainer();
+        } else {
+            mContentView = view;
         }
-        mWideScreenImeContentAreaView = view;
+
+        ViewGroup parentView = (ViewGroup) mContentView.getParent();
+        mParent = parentView;
+        mLayoutParams = mContentView.getLayoutParams();
     }
 
     private boolean isEnter(KeyEvent event) {
@@ -261,7 +338,8 @@ public class SearchView extends ConstraintLayout {
 
     /**
      * Sets a listener for the user completing their search, for example by clicking the
-     * enter/search button on the keyboard.
+     * enter/search
+     * button on the keyboard.
      */
     public void setSearchCompletedListeners(Set<Toolbar.OnSearchCompletedListener> listeners) {
         mSearchCompletedListeners = listeners;
@@ -287,7 +365,7 @@ public class SearchView extends ConstraintLayout {
         // mWideScreenImeContentAreaView will only be set when running in widescreen mode and
         // apps allowed by OEMs are trying to set their own view. In that case we did not want to
         // send the information to IME for templatized solution.
-        if (mWideScreenImeContentAreaView != null) {
+        if (mWideScreenImeContentAreaViewContainer != null) {
             return;
         }
 
@@ -428,8 +506,7 @@ public class SearchView extends ConstraintLayout {
         @Override
         public void onSurfaceInfo(int displayId, IBinder binder, int height,
                 int width) {
-            if (Build.VERSION.SDK_INT < VERSION_CODES.R
-                    || mWideScreenImeContentAreaView == null) {
+            if (Build.VERSION.SDK_INT < VERSION_CODES.R) {
                 // SurfaceControlViewHost is only available on R and above
                 return;
             }
@@ -438,10 +515,6 @@ public class SearchView extends ConstraintLayout {
                     Context.DISPLAY_SERVICE);
 
             Display display = dm.getDisplay(displayId);
-
-            if (mSurfaceControlViewHost != null) {
-                mSurfaceControlViewHost.release();
-            }
 
             mSurfaceControlViewHost = new SurfaceControlViewHost(getContext(),
                     display, binder);
@@ -454,6 +527,16 @@ public class SearchView extends ConstraintLayout {
                     mSurfaceControlViewHost.getSurfacePackage());
             mInputMethodManager.sendAppPrivateCommand(mSearchText,
                     WIDE_SCREEN_ACTION, bundle);
+        }
+
+        @Override
+        public void reLayout(int height, int width) {
+            mSurfaceHeight = height;
+            mSurfaceWidth = width;
+
+            if (mSurfaceControlViewHost != null) {
+                mSurfaceControlViewHost.relayout(width, height);
+            }
         }
 
         @Override

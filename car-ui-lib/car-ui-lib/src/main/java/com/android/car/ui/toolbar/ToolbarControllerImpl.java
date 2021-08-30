@@ -28,6 +28,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.os.Build.VERSION_CODES;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
@@ -114,6 +116,7 @@ public final class ToolbarControllerImpl implements ToolbarController {
     private boolean mNavIconSpaceReserved;
     private boolean mLogoFillsNavIconSpace;
     private View mViewForContentAreaInWideScreenMode;
+    private Drawable mSearchResultsInputViewIcon;
     private boolean mShowLogo;
     private List<? extends CarUiImeSearchListItem> mSearchItems;
     private final ProgressBarController mProgressBar;
@@ -714,6 +717,10 @@ public final class ToolbarControllerImpl implements ToolbarController {
                 searchView.setSearchItemsForWideScreen(mSearchItems);
             }
 
+            if (mSearchResultsInputViewIcon != null) {
+                searchView.setSearchResultsInputViewIcon(mSearchResultsInputViewIcon);
+            }
+
             mSearchView = searchView;
         }
 
@@ -833,7 +840,8 @@ public final class ToolbarControllerImpl implements ToolbarController {
      */
     private static boolean isWideScreenMode(Context context) {
         return getBooleanSystemProperty(context.getResources(),
-                R.string.car_ui_ime_wide_screen_system_property_name, false);
+                R.string.car_ui_ime_wide_screen_system_property_name, false)
+                && Build.VERSION.SDK_INT >= VERSION_CODES.R;
     }
 
     /**
@@ -871,6 +879,15 @@ public final class ToolbarControllerImpl implements ToolbarController {
         }
 
         mViewForContentAreaInWideScreenMode = view;
+    }
+
+    @Override
+    public void setSearchResultsInputViewIcon(Drawable drawable) {
+        if (mSearchView != null) {
+            mSearchView.setSearchResultsInputViewIcon(drawable);
+        }
+
+        mSearchResultsInputViewIcon = drawable;
     }
 
     /**
