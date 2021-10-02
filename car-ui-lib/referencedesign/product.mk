@@ -39,6 +39,7 @@ PRODUCT_PACKAGES += \
     googlecarui-overlayable-com-google-android-apps-automotive-inputmethod-dev \
     googlecarui-overlayable-com-google-android-apps-automotive-templates-host \
     googlecarui-overlayable-com-google-android-embedded-projection \
+    googlecarui-overlayable-com-google-android-carui-ats \
     googlecarui-overlayable-com-google-android-gms \
     googlecarui-overlayable-com-google-android-gsf \
     googlecarui-overlayable-com-google-android-packageinstaller \
