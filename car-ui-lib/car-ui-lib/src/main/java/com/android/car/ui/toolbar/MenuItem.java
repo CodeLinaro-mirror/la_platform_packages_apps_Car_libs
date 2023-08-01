@@ -20,6 +20,7 @@ import static com.android.car.ui.core.CarUi.MIN_TARGET_API;
 import android.annotation.TargetApi;
 import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.widget.Toast;
@@ -78,6 +79,10 @@ public class MenuItem {
     private boolean mIsVisible;
     private boolean mIsActivated;
 
+    // Car's CarUxRestrictions is not supported for Bike, this flag is used to prevent usage of
+    // CarUxRestrictionsUtil
+    private static boolean mIsBike;
+
     @SuppressWarnings("FieldCanBeLocal") // Used with weak references
     private final CarUxRestrictionsUtil.OnUxRestrictionsChangedListener mUxRestrictionsListener =
             uxRestrictions -> {
@@ -107,8 +112,11 @@ public class MenuItem {
         mIsTinted = builder.mIsTinted;
         mIsPrimary = builder.mIsPrimary;
         mUxRestrictions = builder.mUxRestrictions;
+        mIsBike = mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BIKE);
 
-        CarUxRestrictionsUtil.getInstance(mContext).register(mUxRestrictionsListener);
+        if (!mIsBike) {
+            CarUxRestrictionsUtil.getInstance(mContext).register(mUxRestrictionsListener);
+        }
     }
 
     private void update() {
@@ -256,7 +264,10 @@ public class MenuItem {
     }
 
     public boolean isRestricted() {
-        return CarUxRestrictionsUtil.isRestricted(mUxRestrictions, mCurrentRestrictions);
+        if (!mIsBike) {
+            return CarUxRestrictionsUtil.isRestricted(mUxRestrictions, mCurrentRestrictions);
+        }
+        return false;
     }
 
     /** Calls the {@link OnClickListener}. */

@@ -26,6 +26,7 @@ import static com.android.car.ui.utils.ViewUtils.setRotaryScrollEnabled;
 import android.annotation.SuppressLint;
 import android.car.drivingstate.CarUxRestrictions;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.res.TypedArray;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -115,6 +116,10 @@ public final class CarUiRecyclerViewImpl extends FrameLayout
     private boolean mIsInitialized;
     private boolean mEnableDividers;
 
+    // Car's CarUxRestrictions is not supported for Bike, this flag is used to prevent usage of
+    // CarUxRestrictionsUtil
+    private static boolean mIsBike;
+
     @NonNull
     private final Set<Runnable> mOnLayoutCompletedListeners = new HashSet<>();
 
@@ -154,7 +159,12 @@ public final class CarUiRecyclerViewImpl extends FrameLayout
     public CarUiRecyclerViewImpl(@NonNull Context context, @Nullable AttributeSet attrs,
             int defStyle) {
         super(context, attrs, defStyle);
-        mCarUxRestrictionsUtil = CarUxRestrictionsUtil.getInstance(context);
+        mIsBike = context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BIKE);
+        if (!mIsBike) {
+            mCarUxRestrictionsUtil = CarUxRestrictionsUtil.getInstance(context);
+        } else {
+            mCarUxRestrictionsUtil = null;
+        }
         init(context, attrs, defStyle);
     }
 
@@ -638,13 +648,17 @@ public final class CarUiRecyclerViewImpl extends FrameLayout
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        mCarUxRestrictionsUtil.register(mListener);
+        if (!mIsBike) {
+            mCarUxRestrictionsUtil.register(mListener);
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        mCarUxRestrictionsUtil.unregister(mListener);
+        if (!mIsBike) {
+            mCarUxRestrictionsUtil.unregister(mListener);
+        }
     }
 
     @Override
